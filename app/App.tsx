@@ -14,7 +14,7 @@ import { UserRole } from '@/types/database.types';
 
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { LoginPage } from '@/src/pages/LoginPage';
-import { isLoggingOutInProgress } from '@/src/lib/sessionSecurity';
+import { isLoggingOutInProgress, isSessionExpired } from '@/src/lib/sessionSecurity';
 import { SkeletonDevDiagnosticBadge } from '@/components/common/SkeletonLoader';
 
 // Helper de chargement dynamique avec purge de cache automatique lors des déploiements
@@ -73,6 +73,8 @@ const DashboardPage = lazyWithRetry(() => import('@/src/pages/DashboardPage').th
 const DocumentVerificationView = lazyWithRetry(() => import('@/components/verification/DocumentVerificationView').then(m => ({ default: m.DocumentVerificationView })), 'docVerify');
 const RegisterModal = lazyWithRetry(() => import('@/components/auth/RegisterModal').then(m => ({ default: m.RegisterModal })), 'regModal');
 const LoginModal = lazyWithRetry(() => import('@/components/auth/LoginModal').then(m => ({ default: m.LoginModal })), 'loginModal');
+const PlatformGuideModule = lazyWithRetry(() => import('@/components/landing/PlatformGuideModule').then(m => ({ default: m.PlatformGuideModule })), 'platformGuide');
+const PublicPropertyPage = lazyWithRetry(() => import('@/components/landing/PublicPropertyPage').then(m => ({ default: m.PublicPropertyPage })), 'publicProperty');
 
 import { TopProgressBar } from '@/components/common/TopProgressBar';
 import { DashboardPageSkeleton } from '@/components/common/SkeletonLoader';
@@ -120,12 +122,24 @@ const QrVerificationWrapper: React.FC<{ forcedType?: 'contrat' | 'recu' | 'dossi
   );
 };
 
-// Page d'accueil / Vitrine publique avec support des modales
-const HomePage: React.FC = () => {
+// Page d'accueil / Marketplace immobilière publique (redirige automatiquement les utilisateurs connectés vers leur espace)
+const HomePage: React.FC<{ allowAuthenticatedBrowse?: boolean }> = ({ allowAuthenticatedBrowse = false }) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+
+  // Tout utilisateur connecté (Propriétaire, Agence, Locataire, Admin) est redirigé vers son espace dédié
+  if (
+    !allowAuthenticatedBrowse &&
+    !loading &&
+    user &&
+    profile &&
+    !isLoggingOutInProgress() &&
+    !isSessionExpired()
+  ) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <>
@@ -327,7 +341,13 @@ export default function App() {
               <Route path="/verification/dossier/:token" element={<QrVerificationWrapper forcedType="dossier" />} />
               <Route path="/verification/:type/:token" element={<QrVerificationWrapper />} />
 
-              {/* Page d'accueil / Vitrine */}
+              {/* Pages publiques Marketplace : Guide / À propos / Détail d'un logement / Catalogue */}
+              <Route path="/a-propos" element={<PlatformGuideModule />} />
+              <Route path="/guide" element={<PlatformGuideModule />} />
+              <Route path="/logements/:id" element={<PublicPropertyPage />} />
+              <Route path="/catalogue" element={<HomePage allowAuthenticatedBrowse />} />
+
+              {/* Page d'accueil / Marketplace Publique */}
               <Route path="/" element={<HomePage />} />
 
               {/* Redirection par défaut */}

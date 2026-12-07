@@ -29,6 +29,11 @@ import { ShieldCheck, ArrowRight } from 'lucide-react';
 import { initAccentTheme } from '@/lib/themeHelper';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
+import {
+  getPendingPropertyIntent,
+  clearPendingPropertyIntent,
+  PendingPropertyAction
+} from '@/src/lib/uiPreferences';
 
 interface TenantDashboardPageProps {
   currentRole?: UserRole;
@@ -79,8 +84,45 @@ export default function TenantDashboardPage({
     };
   }, [user?.id, user?.email, profile?.full_name, profile?.avatar_url, profile?.phone, profile?.verification_status]);
 
-  const [activeTab, setActiveTab] = useState<string>('feed');
+  const [pendingPropertyIntent, setPendingPropertyIntentState] = useState<{
+    propertyId: string;
+    action: PendingPropertyAction;
+  } | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const propId = params.get('propertyId');
+      const action = params.get('action') as PendingPropertyAction | null;
+      if (propId && action) {
+        return { propertyId: propId, action };
+      }
+      const saved = getPendingPropertyIntent();
+      if (saved?.propertyId && saved?.action) {
+        return { propertyId: saved.propertyId, action: saved.action };
+      }
+    }
+    return null;
+  });
+
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('propertyId') || getPendingPropertyIntent()?.propertyId) {
+        return 'search';
+      }
+      const tab = params.get('tab');
+      if (tab) return tab;
+    }
+    return 'feed';
+  });
   const [isSupportOpen, setIsSupportOpen] = useState(false);
+
+  const handlePendingIntentConsumed = () => {
+    setPendingPropertyIntentState(null);
+    clearPendingPropertyIntent();
+    if (typeof window !== 'undefined' && window.location.search.includes('propertyId=')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  };
 
   const handleSelectTab = (tab: string) => {
     if (!tab) return;
@@ -222,7 +264,13 @@ export default function TenantDashboardPage({
 
           {/* TAB 2: Search, Favorites, Applications & Visits */}
           {(activeTab === 'search' || activeTab === 'properties' || activeTab === 'applications' || activeTab === 'demandes' || activeTab === 'candidatures' || activeTab === 'visits' || activeTab === 'visites' || activeTab === 'favorites') && (
-            <LocataireSearchView activeTab={activeTab === 'demandes' || activeTab === 'candidatures' ? 'applications' : activeTab === 'visites' ? 'visits' : activeTab} onNavigateTab={handleSelectTab} />
+            <LocataireSearchView
+              activeTab={activeTab === 'demandes' || activeTab === 'candidatures' ? 'applications' : activeTab === 'visites' ? 'visits' : activeTab}
+              onNavigateTab={handleSelectTab}
+              initialPropertyId={pendingPropertyIntent?.propertyId}
+              initialAction={pendingPropertyIntent?.action}
+              onPendingIntentHandled={handlePendingIntentConsumed}
+            />
           )}
 
           {/* TAB 3: Contracts, Receipts & Bailleur History */}

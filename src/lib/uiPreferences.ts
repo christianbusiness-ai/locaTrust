@@ -20,8 +20,20 @@ export const ALLOWED_UI_PREFERENCE_KEYS = [
   'language',
   'sidebar_state',
   'last_opened_tab',
-  'active_tab'
+  'active_tab',
+  'pending_property_intent'
 ] as const;
+
+export type PendingPropertyAction = 'visit' | 'apply' | 'contact' | 'contract';
+
+export interface PendingPropertyIntent {
+  propertyId: string;
+  propertyTitle?: string;
+  action: PendingPropertyAction;
+  createdAt: number;
+}
+
+const PENDING_INTENT_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h max (short-lived draft/navigation intent)
 
 export type AllowedUIPreferenceKey = typeof ALLOWED_UI_PREFERENCE_KEYS[number];
 
@@ -65,5 +77,33 @@ export function clearAllUIPreferences(): void {
       window.localStorage.removeItem(STORAGE_PREFIX + key);
     });
   } catch {}
+}
+
+export function setPendingPropertyIntent(
+  propertyId: string,
+  action: PendingPropertyAction,
+  propertyTitle?: string
+): void {
+  if (!propertyId) return;
+  setUIPreference<PendingPropertyIntent>('pending_property_intent', {
+    propertyId,
+    propertyTitle,
+    action,
+    createdAt: Date.now()
+  });
+}
+
+export function getPendingPropertyIntent(): PendingPropertyIntent | null {
+  const intent = getUIPreference<PendingPropertyIntent | null>('pending_property_intent', null);
+  if (!intent || !intent.propertyId || !intent.action) return null;
+  if (typeof intent.createdAt === 'number' && Date.now() - intent.createdAt > PENDING_INTENT_MAX_AGE_MS) {
+    removeUIPreference('pending_property_intent');
+    return null;
+  }
+  return intent;
+}
+
+export function clearPendingPropertyIntent(): void {
+  removeUIPreference('pending_property_intent');
 }
 

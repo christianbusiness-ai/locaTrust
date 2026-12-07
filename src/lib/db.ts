@@ -106,6 +106,208 @@ export async function getAvailableProperties(limit: number = 20, offset: number 
   }
 }
 
+// =============================================================================
+// CATALOGUE PUBLIC MARKETPLACE (100% SUPABASE RÉEL — ZÉRO DONNÉE PRIVÉE)
+// =============================================================================
+export interface PublicCatalogProperty {
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  country: string;
+  city: string;
+  commune: string;
+  quartier: string;
+  surface: number | null;
+  rooms: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  rent: number;
+  caution: number;
+  charges: number;
+  furnished: boolean;
+  equipments: string[];
+  usage_destination: 'habitation' | 'professionnel';
+  authorized_activity?: string;
+  status: 'disponible';
+  photos: string[];
+  publisher_type: 'agence' | 'proprietaire';
+  created_at: string;
+}
+
+export interface PublicCatalogFilters {
+  country?: string;
+  city?: string;
+  commune?: string;
+  quartier?: string;
+  type?: string;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  search?: string;
+  sortBy?: 'recent' | 'price_asc' | 'price_desc';
+  onlyRecent?: boolean;
+}
+
+function sanitizePublicPropertyRow(p: any): PublicCatalogProperty | null {
+  if (!p || !p.id) return null;
+  const idStr = String(p.id);
+  if (idStr.startsWith('prop_demo_') || idStr.startsWith('demo_') || idStr.startsWith('mock_')) {
+    return null;
+  }
+  // Exclure tout bien supprimé, non disponible ou refusé en modération
+  if (p.deleted_at) return null;
+  if (String(p.status || '').toLowerCase() !== 'disponible') return null;
+  if (p.admin_validation_status === 'refusee') return null;
+  // Doit appartenir à un vrai propriétaire ou une vraie agence
+  if (!p.owner_id && !p.agency_id) return null;
+
+  const rentVal = Number(p.rent ?? p.rent_amount ?? 0);
+  const cautionVal = Number(p.caution ?? p.deposit_amount ?? (rentVal > 0 ? rentVal * 2 : 0));
+  const chargesVal = Number(p.charges ?? p.charges_amount ?? 0);
+
+  const rawPhotos = Array.isArray(p.photos)
+    ? p.photos
+    : Array.isArray(p.images)
+    ? p.images
+    : typeof p.photo === 'string' && p.photo
+    ? [p.photo]
+    : [];
+  const cleanPhotos = rawPhotos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+
+  return {
+    id: idStr,
+    title: String(p.title || 'Logement disponible').trim(),
+    description: String(p.description || '').trim(),
+    type: String(p.type || p.property_type || 'logement').trim(),
+    country: String(p.country || "Côte d'Ivoire").trim(),
+    city: String(p.city || '').trim(),
+    commune: String(p.commune || '').trim(),
+    quartier: String(p.quartier || '').trim(),
+    surface: p.surface != null && Number(p.surface) > 0 ? Number(p.surface) : null,
+    rooms: p.rooms != null && Number(p.rooms) > 0 ? Number(p.rooms) : null,
+    bedrooms: p.bedrooms != null && Number(p.bedrooms) >= 0 ? Number(p.bedrooms) : null,
+    bathrooms: p.bathrooms != null && Number(p.bathrooms) >= 0 ? Number(p.bathrooms) : null,
+    rent: rentVal,
+    caution: cautionVal,
+    charges: chargesVal,
+    furnished: Boolean(p.furnished ?? p.is_furnished ?? false),
+    equipments: Array.isArray(p.equipments) ? p.equipments.filter((e: any) => typeof e === 'string') : [],
+    usage_destination: p.usage_destination === 'professionnel' ? 'professionnel' : 'habitation',
+    authorized_activity: p.authorized_activity ? String(p.authorized_activity) : undefined,
+    status: 'disponible',
+    photos: cleanPhotos,
+    publisher_type: p.agency_id ? 'agence' : 'proprietaire',
+    created_at: p.created_at || new Date().toISOString()
+  };
+}
+
+export async function getPublicCatalogProperties(
+  filters: PublicCatalogFilters = {},
+  page: number = 1,
+  pageSize: number = 12
+): Promise<{ data: PublicCatalogProperty[]; totalCount: number; hasMore: boolean; error: string | null }> {
+  try {
+    let query = supabase
+      .from('properties')
+      .select(
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, admin_validation_status, photos, deleted_at, created_at',
+        { count: 'exact' }
+      )
+      .eq('status', 'disponible')
+      .is('deleted_at', null);
+
+    if (filters.country && filters.country.trim() && filters.country !== 'tous') {
+      query = query.ilike('country', `%${filters.country.trim()}%`);
+    }
+    if (filters.city && filters.city.trim() && filters.city !== 'tous') {
+      query = query.ilike('city', `%${filters.city.trim()}%`);
+    }
+    if (filters.commune && filters.commune.trim() && filters.commune !== 'tous') {
+      query = query.ilike('commune', `%${filters.commune.trim()}%`);
+    }
+    if (filters.quartier && filters.quartier.trim()) {
+      query = query.ilike('quartier', `%${filters.quartier.trim()}%`);
+    }
+    if (filters.type && filters.type.trim() && filters.type !== 'tous') {
+      query = query.eq('type', filters.type.trim());
+    }
+    if (typeof filters.minPrice === 'number' && !isNaN(filters.minPrice) && filters.minPrice > 0) {
+      query = query.gte('rent', filters.minPrice);
+    }
+    if (typeof filters.maxPrice === 'number' && !isNaN(filters.maxPrice) && filters.maxPrice > 0) {
+      query = query.lte('rent', filters.maxPrice);
+    }
+    if (filters.search && filters.search.trim()) {
+      const q = filters.search.trim().replace(/[,%()]/g, ' ');
+      query = query.or(
+        `title.ilike.%${q}%,description.ilike.%${q}%,city.ilike.%${q}%,commune.ilike.%${q}%,quartier.ilike.%${q}%,type.ilike.%${q}%`
+      );
+    }
+    if (filters.onlyRecent) {
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      query = query.gte('created_at', thirtyDaysAgo);
+    }
+
+    if (filters.sortBy === 'price_asc') {
+      query = query.order('rent', { ascending: true }).order('created_at', { ascending: false });
+    } else if (filters.sortBy === 'price_desc') {
+      query = query.order('rent', { ascending: false }).order('created_at', { ascending: false });
+    } else {
+      query = query.order('created_at', { ascending: false });
+    }
+
+    const safePage = Math.max(1, page);
+    const safePageSize = Math.min(Math.max(1, pageSize), 48);
+    const from = (safePage - 1) * safePageSize;
+    const to = from + safePageSize - 1;
+
+    const { data, count, error } = await query.range(from, to);
+
+    if (error) {
+      console.warn('Erreur lecture catalogue public:', error.message);
+      return { data: [], totalCount: 0, hasMore: false, error: error.message };
+    }
+
+    const sanitized = (data || [])
+      .map(sanitizePublicPropertyRow)
+      .filter((item): item is PublicCatalogProperty => item !== null);
+
+    const total = typeof count === 'number' ? count : sanitized.length;
+    return {
+      data: sanitized,
+      totalCount: total,
+      hasMore: from + sanitized.length < total,
+      error: null
+    };
+  } catch (err: any) {
+    return { data: [], totalCount: 0, hasMore: false, error: err?.message || 'Erreur réseau.' };
+  }
+}
+
+export async function getPublicPropertyById(
+  propertyId: string
+): Promise<{ data: PublicCatalogProperty | null; error: string | null }> {
+  if (!propertyId) return { data: null, error: 'Identifiant manquant.' };
+  try {
+    const { data, error } = await supabase
+      .from('properties')
+      .select(
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, admin_validation_status, photos, deleted_at, created_at'
+      )
+      .eq('id', propertyId)
+      .eq('status', 'disponible')
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (error) {
+      return { data: null, error: error.message };
+    }
+    return { data: sanitizePublicPropertyRow(data), error: null };
+  } catch (err: any) {
+    return { data: null, error: err?.message || 'Erreur réseau.' };
+  }
+}
+
 export async function createProperty(property: any) {
   try {
     const { data, error } = await supabase

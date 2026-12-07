@@ -5,6 +5,7 @@ import { Logo } from '@/components/common/Logo';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { Mail, Lock, AlertCircle, Loader2, ArrowRight, ShieldCheck, LogOut } from 'lucide-react';
 import { isSessionExpired, clearSecuritySession, recordUserActivity } from '@/src/lib/sessionSecurity';
+import { getPendingPropertyIntent, setPendingPropertyIntent, PendingPropertyAction } from '@/src/lib/uiPreferences';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -19,7 +20,28 @@ export const LoginPage: React.FC = () => {
   const [resendMsg, setResendMsg] = useState<string | null>(null);
 
   const { user, profile, loading: authLoading, signIn, signOut, resendVerificationEmail } = useAuth();
-  const from = (location.state as any)?.from?.pathname || '/dashboard';
+  const searchParams = new URLSearchParams(location.search);
+  const urlPropertyId = searchParams.get('propertyId');
+  const urlAction = searchParams.get('action') as PendingPropertyAction | null;
+
+  useEffect(() => {
+    if (urlPropertyId && urlAction) {
+      setPendingPropertyIntent(urlPropertyId, urlAction);
+    }
+  }, [urlPropertyId, urlAction]);
+
+  const pendingIntent = urlPropertyId && urlAction
+    ? { propertyId: urlPropertyId, action: urlAction, propertyTitle: getPendingPropertyIntent()?.propertyTitle }
+    : getPendingPropertyIntent();
+
+  const buildPostLoginTarget = () => {
+    const baseFrom = (location.state as any)?.from?.pathname || '/dashboard';
+    if (pendingIntent?.propertyId && baseFrom === '/dashboard') {
+      return `/dashboard?tab=search&propertyId=${encodeURIComponent(pendingIntent.propertyId)}&action=${encodeURIComponent(pendingIntent.action)}`;
+    }
+    return baseFrom;
+  };
+  const from = buildPostLoginTarget();
 
   // Traitement d'expiration de session & gestion de compte actif
   useEffect(() => {

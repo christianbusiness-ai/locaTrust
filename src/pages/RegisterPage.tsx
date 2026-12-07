@@ -1,19 +1,44 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/src/context/AuthContext';
 import { Logo } from '@/components/common/Logo';
 import { Lock, Mail, User, Phone, AlertCircle, Loader2, ArrowRight, ShieldCheck, Eye, EyeOff, Home, Building2, Briefcase, MapPin, Sparkles, FileText } from 'lucide-react';
 import { triggerCelebration } from '@/lib/celebration';
+import { getPendingPropertyIntent, setPendingPropertyIntent, PendingPropertyAction } from '@/src/lib/uiPreferences';
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, loading: authLoading, signUp, resendVerificationEmail } = useAuth();
+
+  const searchParams = new URLSearchParams(location.search);
+  const roleParam = searchParams.get('role');
+  const urlPropertyId = searchParams.get('propertyId');
+  const urlAction = searchParams.get('action') as PendingPropertyAction | null;
+
+  useEffect(() => {
+    if (urlPropertyId && urlAction) {
+      setPendingPropertyIntent(urlPropertyId, urlAction);
+    }
+  }, [urlPropertyId, urlAction]);
+
+  const pendingIntent = urlPropertyId && urlAction
+    ? { propertyId: urlPropertyId, action: urlAction, propertyTitle: getPendingPropertyIntent()?.propertyTitle }
+    : getPendingPropertyIntent();
+
+  const postAuthDashboardUrl = pendingIntent?.propertyId
+    ? `/dashboard?tab=search&propertyId=${encodeURIComponent(pendingIntent.propertyId)}&action=${encodeURIComponent(pendingIntent.action)}`
+    : '/dashboard';
+
+  const loginLinkWithIntent = pendingIntent?.propertyId
+    ? `/login?propertyId=${encodeURIComponent(pendingIntent.propertyId)}&action=${encodeURIComponent(pendingIntent.action)}`
+    : '/login';
 
   React.useEffect(() => {
     if (user && !authLoading) {
-      navigate('/dashboard', { replace: true });
+      navigate(postAuthDashboardUrl, { replace: true });
     }
-  }, [user, authLoading, navigate]);
+  }, [user, authLoading, navigate, postAuthDashboardUrl]);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -23,7 +48,12 @@ export const RegisterPage: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [phone, setPhone] = useState('');
   const [cniNumber, setCniNumber] = useState('');
-  const [accountType, setAccountType] = useState<'locataire' | 'proprietaire' | 'agence'>('locataire');
+  const [accountType, setAccountType] = useState<'locataire' | 'proprietaire' | 'agence'>(() => {
+    if (roleParam === 'proprietaire' || roleParam === 'agence' || roleParam === 'locataire') {
+      return roleParam;
+    }
+    return 'locataire';
+  });
   const [roleDetail, setRoleDetail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -90,9 +120,9 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
-    // Succès avec session active : célébration et redirection vers /dashboard
+    // Succès avec session active : célébration et redirection vers /dashboard (avec conservation du logement consulté)
     triggerCelebration('success');
-    navigate('/dashboard', { replace: true });
+    navigate(postAuthDashboardUrl, { replace: true });
   };
 
   if (emailSent) {
@@ -158,7 +188,7 @@ export const RegisterPage: React.FC = () => {
               </button>
 
               <Link
-                to="/login"
+                to={loginLinkWithIntent}
                 className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md transition-colors"
               >
                 <span>Accéder à la connexion</span>

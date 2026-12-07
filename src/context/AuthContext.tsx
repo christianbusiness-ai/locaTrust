@@ -13,6 +13,7 @@ import {
   setLoggingOutFlag,
   isLoggingOutInProgress
 } from '@/src/lib/sessionSecurity';
+import { clearPendingPropertyIntent } from '@/src/lib/uiPreferences';
 
 export interface UserProfile {
   id: string;
@@ -631,6 +632,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Nettoyer immédiatement la session de sécurité et les données locales en cache
       clearSecuritySession();
       clearLocatrustUserDataCache();
+      clearPendingPropertyIntent();
       // 3. Mettre à jour immédiatement l'état d'authentification React pour démonter proprement les vues protégées
       setUser(null);
       setSession(null);

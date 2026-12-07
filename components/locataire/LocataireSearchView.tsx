@@ -44,11 +44,17 @@ import { enrichPropertiesWithProfiles } from '@/src/lib/db';
 export interface LocataireSearchViewProps {
   activeTab?: string;
   onNavigateTab?: (tab: string) => void;
+  initialPropertyId?: string;
+  initialAction?: 'visit' | 'apply' | 'contact' | 'contract';
+  onPendingIntentHandled?: () => void;
 }
 
 export const LocataireSearchView: React.FC<LocataireSearchViewProps> = ({
   activeTab = 'search',
-  onNavigateTab
+  onNavigateTab,
+  initialPropertyId,
+  initialAction,
+  onPendingIntentHandled
 }) => {
   const { user, profile } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
@@ -134,6 +140,96 @@ export const LocataireSearchView: React.FC<LocataireSearchViewProps> = ({
       setIsRefreshing(false);
     }
   };
+
+  // Reprise automatique du logement et de l'action conservés avant connexion / inscription
+  const handledIntentRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialPropertyId || loading) return;
+    const intentKey = `${initialPropertyId}_${initialAction || 'visit'}`;
+    if (handledIntentRef.current === intentKey) return;
+
+    const triggerActionForProperty = (target: Property) => {
+      handledIntentRef.current = intentKey;
+      setSelectedProperty(target);
+
+      if (initialAction === 'visit') {
+        if (!isVerified) {
+          setKycBlockReason('visite');
+          setShowKycBlockModal(true);
+        } else {
+          setShowVisitModal(true);
+        }
+      } else if (initialAction === 'apply' || initialAction === 'contract') {
+        if (!isVerified) {
+          setKycBlockReason('candidature');
+          setShowKycBlockModal(true);
+        } else {
+          setShowApplyModal(true);
+        }
+      } else if (initialAction === 'contact') {
+        const targetOwnerId = target.owner_id || (target as any).agency_id || (target.owner as any)?.id || '';
+        if (user?.id && targetOwnerId) {
+          setActiveChatPartnerForUser(user.id, targetOwnerId);
+          saveUserScopedContact(user.id, {
+            id: targetOwnerId,
+            name: (target as any).agency_name || (target as any).owner_name || (target.owner as any)?.full_name || 'Bailleur',
+            phone: (target as any).owner_phone || (target.owner as any)?.phone || '',
+            role: (target as any).is_agency ? 'Agence Immobilière Agréée' : 'Propriétaire Bailleur',
+            avatar: (target as any).owner_avatar || (target.owner as any)?.avatar_url || '',
+            propertyTitle: target.title
+          });
+          onNavigateTab?.('messages');
+        } else {
+          setActionFeedback(`Logement « ${target.title} » retrouvé. Vous pouvez maintenant poursuivre votre démarche.`);
+        }
+      }
+
+      onPendingIntentHandled?.();
+    };
+
+    const existing = properties.find((p) => p.id === initialPropertyId);
+    if (existing) {
+      triggerActionForProperty(existing);
+      return;
+    }
+
+    // Si le bien n'est pas dans les 30 premiers résultats, le récupérer directement depuis Supabase
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('properties')
+          .select('*')
+          .eq('id', initialPropertyId)
+          .eq('status', 'disponible')
+          .is('deleted_at', null)
+          .maybeSingle();
+        if (data) {
+          const enriched = await enrichPropertiesWithProfiles([data]);
+          const p: any = enriched[0] || data;
+          const formatted: Property = {
+            ...p,
+            location: p.location || {
+              city: p.city || 'Abidjan',
+              commune: p.commune || '',
+              quartier: p.quartier || ''
+            },
+            pricing: p.pricing || {
+              monthly_rent: Number(p.rent) || 0,
+              deposit_months: Math.round(Number(p.caution) / (Number(p.rent) || 1)) || 2
+            }
+          };
+          setProperties((prev) => (prev.some((x) => x.id === formatted.id) ? prev : [formatted, ...prev]));
+          triggerActionForProperty(formatted);
+        } else {
+          handledIntentRef.current = intentKey;
+          onPendingIntentHandled?.();
+        }
+      } catch {
+        handledIntentRef.current = intentKey;
+        onPendingIntentHandled?.();
+      }
+    })();
+  }, [initialPropertyId, initialAction, loading, properties, isVerified, user?.id, onNavigateTab, onPendingIntentHandled]);
 
   const fetchTenantApplications = async () => {
     if (!user) return;
