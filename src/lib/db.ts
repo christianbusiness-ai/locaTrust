@@ -210,7 +210,7 @@ export async function getPublicCatalogProperties(
     let query = supabase
       .from('properties')
       .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, admin_validation_status, photos, deleted_at, created_at',
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, deleted_at, created_at',
         { count: 'exact' }
       )
       .eq('status', 'disponible')
@@ -292,7 +292,7 @@ export async function getPublicPropertyById(
     const { data, error } = await supabase
       .from('properties')
       .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, admin_validation_status, photos, deleted_at, created_at'
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, deleted_at, created_at'
       )
       .eq('id', propertyId)
       .eq('status', 'disponible')
