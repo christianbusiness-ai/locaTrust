@@ -67,6 +67,15 @@ BEGIN
     RAISE EXCEPTION 'Impossible de suspendre un compte administrateur.';
   END IF;
 
+  -- Règle métier stricte : un compte ayant un contrat actif ne peut pas être suspendu
+  IF new_status = 'suspendu' AND EXISTS (
+    SELECT 1 FROM public.contracts c
+    WHERE (c.tenant_id = target_user_id OR c.owner_id = target_user_id OR c.agency_id = target_user_id)
+      AND c.status IN ('actif', 'contrat_actif')
+  ) THEN
+    RAISE EXCEPTION 'Action impossible : ce compte possède au moins un contrat de bail actif et ne peut pas être suspendu.';
+  END IF;
+
   UPDATE public.profiles
   SET
     account_status = new_status,
@@ -113,6 +122,15 @@ BEGIN
   SELECT role INTO v_target_role FROM public.profiles WHERE id = target_user_id;
   IF v_target_role = 'admin' THEN
     RAISE EXCEPTION 'Impossible de supprimer un compte administrateur.';
+  END IF;
+
+  -- Règle métier stricte : un compte ayant un contrat actif ne peut pas être supprimé
+  IF EXISTS (
+    SELECT 1 FROM public.contracts c
+    WHERE (c.tenant_id = target_user_id OR c.owner_id = target_user_id OR c.agency_id = target_user_id)
+      AND c.status IN ('actif', 'contrat_actif')
+  ) THEN
+    RAISE EXCEPTION 'Action impossible : ce compte possède au moins un contrat de bail actif et ne peut pas être supprimé.';
   END IF;
 
   DELETE FROM public.profiles WHERE id = target_user_id;

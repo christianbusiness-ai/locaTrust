@@ -339,7 +339,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         status: isProfileSuspended(p) ? 'suspendu' : 'actif',
         verified: p.verification_status === 'verifie',
         registered_at: p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : 'Récent',
-        active_contracts: contracts.filter((c: any) => c.tenant_id === p.id || c.owner_id === p.id).length
+        active_contracts: contracts.filter(
+          (c: any) =>
+            (c.tenant_id === p.id || c.owner_id === p.id || c.agency_id === p.id) &&
+            (c.status === 'actif' || c.status === 'contrat_actif')
+        ).length
       }));
       setUsersList(users);
 
@@ -826,6 +830,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     showToast(`🎉 Utilisateur « ${created.name} » créé avec succès en tant que ${created.role.toUpperCase()} !`);
   };
 
+  const checkUserHasActiveContract = async (userId: string): Promise<boolean> => {
+    const localHasActive = rawContracts.some(
+      (c: any) =>
+        (c.tenant_id === userId || c.owner_id === userId || c.agency_id === userId) &&
+        (c.status === 'actif' || c.status === 'contrat_actif')
+    );
+    if (localHasActive) return true;
+    try {
+      const { data, error } = await supabase
+        .from('contracts')
+        .select('id')
+        .or(`tenant_id.eq.${userId},owner_id.eq.${userId},agency_id.eq.${userId}`)
+        .in('status', ['actif', 'contrat_actif'])
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+
   const handleToggleUserStatus = async (user: AdminUserAccount) => {
     if (user.role === 'admin') {
       showToast('Impossible de suspendre un compte administrateur.', 'error');
@@ -833,6 +858,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
 
     const newStatus: 'actif' | 'suspendu' = user.status === 'actif' ? 'suspendu' : 'actif';
+
+    // Règle métier stricte : un compte ayant un contrat actif ne peut pas être suspendu
+    if (newStatus === 'suspendu') {
+      const hasActive = await checkUserHasActiveContract(user.id);
+      if (hasActive) {
+        showToast(
+          `Action impossible : ${user.name} possède un contrat de bail actif et ne peut pas être suspendu.`,
+          'error'
+        );
+        return;
+      }
+    }
+
     const confirmMsg =
       newStatus === 'suspendu'
         ? `Voulez-vous suspendre le compte de ${user.name} ? Il ne pourra plus accéder à son espace tant qu'il ne sera pas réactivé.`
@@ -911,6 +949,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   const handleDeleteUser = async (userId: string) => {
+    const targetUser = usersList.find((u) => u.id === userId);
+    if (targetUser?.role === 'admin') {
+      showToast('Impossible de supprimer un compte administrateur.', 'error');
+      return;
+    }
+
+    // Règle métier stricte : un compte ayant un contrat actif ne peut pas être supprimé
+    const hasActive = await checkUserHasActiveContract(userId);
+    if (hasActive) {
+      showToast(
+        `Action impossible : ${targetUser?.name || 'ce compte'} possède un contrat de bail actif et ne peut pas être supprimé.`,
+        'error'
+      );
+      return;
+    }
+
     if (!confirm('Êtes-vous sûr de vouloir supprimer définitivement cet utilisateur de la base de données ?')) return;
     try {
       let deletedInDb = false;
