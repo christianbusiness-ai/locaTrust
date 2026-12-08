@@ -757,6 +757,43 @@ export const PlatformGuideModule: React.FC = () => {
         </div>
       </section>
 
+      {/* Bandeau Découvrir / Publier transféré depuis la page d'accueil */}
+      <section className="py-8 sm:py-10 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+        <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-[#3D231E] p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Découvrir la plateforme LocaTrust</span>
+            </div>
+            <h3 className="text-lg sm:text-2xl font-extrabold tracking-tight">
+              Nos garanties juridiques et nos tarifs en un coup d'œil
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Baux certifiés 41-points, caution plafonnée à 2 mois (Loi 2019-576), quittances QR Code et tarifs transparents : démarrez en 2 minutes.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => scrollToSection('pricing')}
+              className="px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-lg transition-all inline-flex items-center gap-2"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Voir les Tarifs</span>
+            </button>
+            {!user && (
+              <button
+                type="button"
+                onClick={() => navigate('/register')}
+                className="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs border border-white/20 transition-all"
+              >
+                Publier un logement
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Pied de page */}
       <footer className="bg-slate-950 text-slate-400 py-10 px-4 sm:px-6 lg:px-8 border-t border-slate-900">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">

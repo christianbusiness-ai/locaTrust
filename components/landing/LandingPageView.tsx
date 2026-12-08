@@ -617,77 +617,22 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       {/* 3. CATALOGUE IMMOBILIER DIRECTEMENT VISIBLE (100% DONNÉES RÉELLES)        */}
       {/* ========================================================================= */}
       <section id="properties" className="py-10 sm:py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        {/* En-tête du catalogue + onglets & tri */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-7">
-          <div>
-            <span className="text-[11px] uppercase font-extrabold tracking-[0.2em] text-slate-400">
-              ANNONCES PUBLIÉES EN DIRECT
-            </span>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight mt-1">
-              Découvrez nos logements disponibles
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-              {loading
-                ? 'Chargement des annonces disponibles...'
-                : totalCount > 0
-                ? `${totalCount} logement${totalCount > 1 ? 's' : ''} disponible${totalCount > 1 ? 's' : ''} publié${totalCount > 1 ? 's' : ''} sur LocaTrust`
-                : 'Catalogue connecté en temps réel aux publications des propriétaires et agences.'}
-            </p>
-          </div>
+        {/* En-tête épuré du catalogue */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight">
+            Découvrez nos logements disponibles
+          </h2>
 
-          {/* Contrôles : Onglets (Disponibles / Récents) + Tri + Réinitialiser */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-xs">
-              <button
-                type="button"
-                onClick={() => handleTabSwitch('available')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
-                  catalogTab === 'available'
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Tous les disponibles
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabSwitch('recent')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all inline-flex items-center gap-1.5 ${
-                  catalogTab === 'recent'
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Récemment publiés</span>
-              </button>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-              <select
-                value={sortBy}
-                onChange={(e) => handleSortChange(e.target.value as any)}
-                className="bg-transparent font-bold text-xs text-slate-800 focus:outline-none cursor-pointer"
-                aria-label="Trier les annonces"
-              >
-                <option value="recent">Plus récents</option>
-                <option value="price_asc">Loyer croissant</option>
-                <option value="price_desc">Loyer décroissant</option>
-              </select>
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Réinitialiser</span>
-              </button>
-            )}
-          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Réinitialiser</span>
+            </button>
+          )}
         </div>
 
         {/* État de chargement initial */}
@@ -914,47 +859,9 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       </section>
 
       {/* ========================================================================= */}
-      {/* 4. BANDEAU COMPACT VERS LE MODULE GUIDE / VISION / VALEURS / TARIFS       */}
+      {/* 4. PIED DE PAGE AVEC LIENS SECONDAIRES (Vision, Valeurs, Tarifs, Contact) */}
       {/* ========================================================================= */}
-      <section className="py-8 sm:py-10 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
-        <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-[#3D231E] p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Découvrir la plateforme LocaTrust</span>
-            </div>
-            <h3 className="text-lg sm:text-2xl font-extrabold tracking-tight">
-              Comment utiliser LocaTrust, nos garanties juridiques et nos tarifs
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Consultez notre guide complet pour locataires, propriétaires et agences : baux certifiés 41-points, caution plafonnée à 2 mois (Loi 2019-576), quittances QR Code et tarifs transparents.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              to="/a-propos"
-              className="px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-lg transition-all inline-flex items-center gap-2"
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>Guide & Tarifs</span>
-            </Link>
-            {!user && (
-              <button
-                type="button"
-                onClick={onOpenRegister}
-                className="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs border border-white/20 transition-all"
-              >
-                Publier un logement
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 5. PIED DE PAGE AVEC LIENS SECONDAIRES (Vision, Valeurs, Tarifs, Contact) */}
-      {/* ========================================================================= */}
-      <footer className="bg-slate-950 text-slate-400 py-12 px-4 sm:px-6 lg:px-8 border-t border-slate-900 mt-6">
+      <footer className="bg-slate-950 text-slate-400 py-12 px-4 sm:px-6 lg:px-8 border-t border-slate-900 mt-10">
         <div className="max-w-7xl mx-auto flex flex-col gap-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-7">
             <div className="flex flex-col gap-3">
