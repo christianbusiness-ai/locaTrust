@@ -70,36 +70,14 @@ export function markSessionActive(): void {
 }
 
 /**
- * Vérifie si la session est expirée :
- * - Expire si l'utilisateur a fermé son navigateur (sessionStorage purgé)
- * - Expire si l'écran est resté en mode veille / inactif pendant PLUS DE 30 MINUTES
+ * Vérifie si la session est expirée.
+ * Les sessions LocaTrust sont gérées de façon persistante par Supabase Auth
+ * (autoRefreshToken + persistSession) afin d'éviter toute déconnexion inutile
+ * lors d'un changement d'onglet, d'une mise en veille mobile ou d'un rechargement.
+ * La déconnexion n'intervient que sur action volontaire ou révocation serveur.
  */
 export function isSessionExpired(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    // 1. Si le navigateur a été fermé, sessionStorage n'a plus le flag actif
-    const browserSession = sessionStorage.getItem(SESSION_KEYS.BROWSER_SESSION);
-    if (browserSession !== 'true') {
-      return true;
-    }
-
-    // 2. Vérification de la durée en veille / inactivité (seuil de 30 minutes)
-    const lastActivityStr = sessionStorage.getItem(SESSION_KEYS.LAST_ACTIVITY);
-    if (lastActivityStr) {
-      const lastActivity = Number(lastActivityStr);
-      if (!isNaN(lastActivity)) {
-        const elapsed = Date.now() - lastActivity;
-        if (elapsed > MAX_VEILLE_INACTIVITY_MS) {
-          return true; // Plus de 30 minutes en veille -> déconnexion
-        }
-      }
-    }
-
-    // En veille depuis moins de 30 minutes avec navigateur ouvert -> Session valide
-    return false;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 /**

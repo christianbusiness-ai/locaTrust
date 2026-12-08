@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/src/lib/supabase';
+import { isProfileSuspended } from '@/src/context/AuthContext';
 import {
   ShieldCheck,
   Building2,
@@ -328,14 +329,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setRawPayments(payments);
       setRawCautions(combinedCautions);
 
-      // Mappage vers la liste des utilisateurs réels
+      // Mappage vers la liste des utilisateurs réels (statut réel lu depuis Supabase)
       const users: AdminUserAccount[] = profiles.map(p => ({
         id: p.id,
         name: p.full_name || (p.email ? p.email.split('@')[0] : 'Utilisateur'),
         email: p.email || (p.phone ? `${p.phone}@locatrust.ci` : 'Non renseigné'),
         phone: p.phone || 'Non renseigné',
         role: (p.role === 'admin' ? 'admin' : (p.account_type || 'locataire')) as any,
-        status: 'actif',
+        status: isProfileSuspended(p) ? 'suspendu' : 'actif',
         verified: p.verification_status === 'verifie',
         registered_at: p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : 'Récent',
         active_contracts: contracts.filter((c: any) => c.tenant_id === p.id || c.owner_id === p.id).length
@@ -825,34 +826,124 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     showToast(`🎉 Utilisateur « ${created.name} » créé avec succès en tant que ${created.role.toUpperCase()} !`);
   };
 
-  const handleToggleUserStatus = (user: AdminUserAccount) => {
-    const newStatus = user.status === 'actif' ? 'suspendu' : 'actif';
-    setUsersList(prev => prev.map(u => u.id === user.id ? { ...u, status: newStatus } : u));
-    if (managedUser?.id === user.id) {
-      setManagedUser(prev => prev ? { ...prev, status: newStatus } : null);
+  const handleToggleUserStatus = async (user: AdminUserAccount) => {
+    if (user.role === 'admin') {
+      showToast('Impossible de suspendre un compte administrateur.', 'error');
+      return;
     }
-    showToast(`Statut de ${user.name} mis à jour : ${newStatus.toUpperCase()}`);
+
+    const newStatus: 'actif' | 'suspendu' = user.status === 'actif' ? 'suspendu' : 'actif';
+    const confirmMsg =
+      newStatus === 'suspendu'
+        ? `Voulez-vous suspendre le compte de ${user.name} ? Il ne pourra plus accéder à son espace tant qu'il ne sera pas réactivé.`
+        : `Voulez-vous réactiver le compte de ${user.name} ?`;
+    if (!confirm(confirmMsg)) return;
+
+    try {
+      let persisted = false;
+      let lastErrorMsg = '';
+
+      // 1. Appel RPC sécurisée admin_set_user_status (si migration appliquée)
+      const { error: rpcError } = await supabase.rpc('admin_set_user_status', {
+        target_user_id: user.id,
+        new_status: newStatus,
+        reason: newStatus === 'suspendu' ? 'Suspendu par l’administrateur' : null
+      });
+
+      if (!rpcError) {
+        persisted = true;
+      } else {
+        // 2. Fallback direct sur public.profiles avec account_status
+        const { error: updateErr1 } = await supabase
+          .from('profiles')
+          .update({
+            account_status: newStatus,
+            suspended_at: newStatus === 'suspendu' ? new Date().toISOString() : null,
+            suspension_reason: newStatus === 'suspendu' ? 'Suspendu par l’administrateur' : null,
+            rejection_reason: newStatus === 'suspendu' ? 'SUSPENDED_BY_ADMIN: Suspendu par l’administrateur' : null,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', user.id);
+
+        if (!updateErr1) {
+          persisted = true;
+        } else {
+          // 3. Fallback compatible schéma actuel (colonne rejection_reason existante)
+          const { error: updateErr2 } = await supabase
+            .from('profiles')
+            .update({
+              rejection_reason: newStatus === 'suspendu' ? 'SUSPENDED_BY_ADMIN: Suspendu par l’administrateur' : null,
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', user.id);
+
+          if (!updateErr2) {
+            persisted = true;
+          } else {
+            lastErrorMsg = updateErr2.message || updateErr1.message || rpcError.message;
+          }
+        }
+      }
+
+      if (!persisted) {
+        showToast(
+          `Échec de la mise à jour en base de données : ${lastErrorMsg || 'Permissions RLS requises'}`,
+          'error'
+        );
+        return;
+      }
+
+      setUsersList(prev => prev.map(u => u.id === user.id ? { ...u, status: newStatus } : u));
+      if (managedUser?.id === user.id) {
+        setManagedUser(prev => prev ? { ...prev, status: newStatus } : null);
+      }
+      showToast(
+        newStatus === 'suspendu'
+          ? `🚫 Compte de ${user.name} suspendu dans la base de données.`
+          : `✅ Compte de ${user.name} réactivé dans la base de données.`,
+        'success'
+      );
+      window.dispatchEvent(new CustomEvent('locatrust:profile_updated', { detail: { id: user.id, status: newStatus } }));
+      await fetchRealData(true);
+    } catch (err: any) {
+      showToast(`Erreur lors du changement de statut : ${err?.message || 'Erreur inattendue'}`, 'error');
+    }
   };
 
   const handleDeleteUser = async (userId: string) => {
     if (!confirm('Êtes-vous sûr de vouloir supprimer définitivement cet utilisateur de la base de données ?')) return;
     try {
-      // 1. Suppression via RPC sécurisée
+      let deletedInDb = false;
+      let lastErrorMsg = '';
+
+      // 1. Suppression via RPC sécurisée (profiles + auth.users)
       const { error: rpcError } = await supabase.rpc('admin_delete_user', {
         target_user_id: userId
       });
 
-      if (rpcError) {
-        console.warn('RPC admin_delete_user non disponible, tentative de suppression directe:', rpcError);
+      if (!rpcError) {
+        deletedInDb = true;
+      } else {
+        console.warn('RPC admin_delete_user indisponible, tentative de suppression directe:', rpcError);
         // 2. Suppression directe dans public.profiles
         const { error: directError } = await supabase
           .from('profiles')
           .delete()
           .eq('id', userId);
 
-        if (directError) {
-          console.error('Erreur suppression directe profil:', directError);
+        if (!directError) {
+          deletedInDb = true;
+        } else {
+          lastErrorMsg = directError.message || rpcError.message;
         }
+      }
+
+      if (!deletedInDb) {
+        showToast(
+          `Échec de la suppression dans Supabase : ${lastErrorMsg || 'Permissions admin requises en BDD'}`,
+          'error'
+        );
+        return;
       }
 
       // 3. Nettoyer les caches locaux et stockage applicatif

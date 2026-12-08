@@ -548,7 +548,7 @@ export const RegisterPage: React.FC = () => {
 
           <div className="mt-5 text-center text-xs text-slate-500 border-t border-slate-100 pt-3.5">
             Vous avez déjà un compte ?{' '}
-            <Link to="/login" className="font-extrabold text-blue-600 hover:text-blue-800 hover:underline transition-colors">
+            <Link to={loginLinkWithIntent} className="font-extrabold text-blue-600 hover:text-blue-800 hover:underline transition-colors">
               Se connecter
             </Link>
           </div>

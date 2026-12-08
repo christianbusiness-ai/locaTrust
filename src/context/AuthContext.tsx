@@ -29,8 +29,20 @@ export interface UserProfile {
   id_document_url?: string;
   rejection_reason?: string;
   verification_status: 'non_verifie' | 'en_attente' | 'verifie' | 'rejete';
+  account_status?: 'actif' | 'suspendu';
+  suspended_at?: string | null;
+  suspension_reason?: string | null;
   accounting_year?: string;
   created_at: string;
+}
+
+export function isProfileSuspended(p?: Partial<UserProfile> | null): boolean {
+  if (!p) return false;
+  if (p.account_status === 'suspendu') return true;
+  if (typeof p.rejection_reason === 'string' && p.rejection_reason.startsWith('SUSPENDED_BY_ADMIN')) {
+    return true;
+  }
+  return false;
 }
 
 interface SignUpParams {
@@ -234,11 +246,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const meta = verifiedUser.user_metadata || {};
         const fullName = meta.full_name || meta.name || verifiedUser.email?.split('@')[0] || 'Utilisateur';
         const avatarUrl = meta.avatar_url || meta.picture || '';
+        const metaAccountType =
+          meta.account_type === 'proprietaire' || meta.account_type === 'agence'
+            ? meta.account_type
+            : 'locataire';
         await supabase.from('profiles').insert({
           id: verifiedUser.id,
           full_name: fullName,
-          phone: '',
-          account_type: 'locataire',
+          email: verifiedUser.email || '',
+          phone: meta.phone || '',
+          cni_number: meta.cni_number || '',
+          account_type: metaAccountType,
           role: 'user',
           avatar_url: avatarUrl,
           verification_status: 'non_verifie',
@@ -295,11 +313,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const meta = newSession.user.user_metadata || {};
         const fullName = meta.full_name || meta.name || newSession.user.email?.split('@')[0] || 'Utilisateur';
         const avatarUrl = meta.avatar_url || meta.picture || '';
+        const metaAccountType =
+          meta.account_type === 'proprietaire' || meta.account_type === 'agence'
+            ? meta.account_type
+            : 'locataire';
         await supabase.from('profiles').insert({
           id: newSession.user.id,
           full_name: fullName,
-          phone: '',
-          account_type: 'locataire',
+          email: newSession.user.email || '',
+          phone: meta.phone || '',
+          cni_number: meta.cni_number || '',
+          account_type: metaAccountType,
           role: 'user',
           avatar_url: avatarUrl,
           verification_status: 'non_verifie',

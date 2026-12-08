@@ -50,7 +50,6 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [authPromptAction, setAuthPromptAction] = useState<PendingPropertyAction | null>(null);
 
   const photos = property.photos || [];
   const activePhoto = photos[photoIndex] || null;
@@ -73,23 +72,9 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
       return;
     }
 
-    // Visiteur non connecté -> afficher l'invitation à se connecter ou créer un compte
-    setAuthPromptAction(action);
-  };
-
-  const goToRegister = () => {
-    const action = authPromptAction || 'visit';
-    setPendingPropertyIntent(property.id, action, property.title);
+    // Visiteur non connecté -> ouvrir directement le formulaire d'inscription / connexion en conservant le logement et l'action
     navigate(
       `/register?role=locataire&propertyId=${encodeURIComponent(property.id)}&action=${encodeURIComponent(action)}`
-    );
-  };
-
-  const goToLogin = () => {
-    const action = authPromptAction || 'visit';
-    setPendingPropertyIntent(property.id, action, property.title);
-    navigate(
-      `/login?propertyId=${encodeURIComponent(property.id)}&action=${encodeURIComponent(action)}`
     );
   };
 
@@ -283,65 +268,6 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
                   <span>{eq}</span>
                 </span>
               ))}
-            </div>
-          </div>
-        )}
-
-        {/* Garantie légale & confidentialité */}
-        <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-start gap-3">
-          <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-          <div className="text-xs text-blue-900 leading-relaxed">
-            <strong>Protection LocaTrust :</strong> Les coordonnées personnelles du bailleur sont protégées. Créez gratuitement un compte Locataire pour demander une visite, contacter le bailleur ou soumettre votre dossier en toute sécurité.
-          </div>
-        </div>
-
-        {/* Invitation à se connecter / s'inscrire (si action déclenchée sans compte) */}
-        {authPromptAction && !user && (
-          <div className="p-5 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-xl space-y-4 animate-fadeIn">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                    Compte requis pour continuer
-                  </span>
-                  <h4 className="text-sm sm:text-base font-extrabold text-white mt-0.5">
-                    {ACTION_LABELS[authPromptAction]}
-                  </h4>
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    Connectez-vous ou créez votre compte <strong>Locataire</strong> gratuitement. Le logement <strong>« {property.title} »</strong> et votre action seront automatiquement conservés après votre inscription.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAuthPromptAction(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={goToRegister}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition-all"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Créer un compte Locataire</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={goToLogin}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs border border-white/20 flex items-center justify-center gap-2 transition-all"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>J'ai déjà un compte (Connexion)</span>
-              </button>
             </div>
           </div>
         )}

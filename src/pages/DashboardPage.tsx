@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/src/context/AuthContext';
+import { useAuth, isProfileSuspended } from '@/src/context/AuthContext';
+import { ShieldAlert, LogOut } from 'lucide-react';
 import { isLoggingOutInProgress } from '@/src/lib/sessionSecurity';
 import { DashboardPageSkeleton } from '@/components/common/SkeletonLoader';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
@@ -77,6 +78,42 @@ export const DashboardPage: React.FC = () => {
   // Si le profil est encore en cours de chargement depuis Supabase, afficher le skeleton
   if (loading || !profile) {
     return <DashboardPageSkeleton />;
+  }
+
+  // Blocage strict si le compte a été suspendu par l'administration dans Supabase
+  if (profile.role !== 'admin' && isProfileSuspended(profile)) {
+    const reasonText =
+      profile.suspension_reason ||
+      (profile.rejection_reason?.startsWith('SUSPENDED_BY_ADMIN:')
+        ? profile.rejection_reason.replace('SUSPENDED_BY_ADMIN:', '').trim()
+        : '');
+
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6 font-sans">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-rose-200 shadow-xl p-6 sm:p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-black text-slate-900">Compte suspendu</h1>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Votre compte LocaTrust a été temporairement suspendu par l'administration. L'accès à votre espace est désactivé jusqu'à réactivation.
+          </p>
+          {reasonText && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+              Motif : {reasonText}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleExitToLanding}
+            className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Se déconnecter</span>
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
