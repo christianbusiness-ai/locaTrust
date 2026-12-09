@@ -762,7 +762,7 @@ export const ProprietaireDashboardView: React.FC<ProprietaireDashboardViewProps>
             .filter(Boolean)
         );
         const rentedPropIds = new Set(
-          (realProperties || [])
+          (realProps || [])
             .filter((pr: any) => pr.status === 'loue' || pr.status === 'desactive' || Boolean(pr.deleted_at))
             .map((pr: any) => String(pr.id || '').trim())
             .filter(Boolean)

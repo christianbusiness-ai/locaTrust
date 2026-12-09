@@ -270,11 +270,10 @@ export function generateContractSchedule(
     const monthIndex = year * 12 + month;
     const monthLabel = `${FRENCH_MONTHS[month]} ${year}`;
 
-    // Règle officielle LocaTrust (Gestion des loyers) :
-    // 1. L'échéance d'un mois M est fixée au jour contractuel de ce même mois M (ex: 05 novembre pour novembre).
-    // 2. Un loyer n'est en retard QUE lorsque le mois concerné est terminé sans avoir été payé (monthIndex < nowMonthIndex).
-    // 3. Le mois en cours (monthIndex === nowMonthIndex) n'est JAMAIS en retard tant que le mois n'est pas terminé.
-    // 4. Tout paiement d'un mois futur non encore commencé (monthIndex > nowMonthIndex) est une avance.
+    // Règle officielle unifiée LocaTrust (alignée avec rentCalculationEngine.ts) :
+    // 1. L'échéance d'un mois M est fixée au jour contractuel de ce même mois M (ex: 05 ou 07 du mois).
+    // 2. Un loyer passe en RETARD dès le dépassement du jour d'échéance (toDayMidnight(referenceDate) > toDayMidnight(dueDate)).
+    // 3. Tout paiement d'un mois futur non encore commencé (monthIndex > nowMonthIndex) est une avance.
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const actualDueDay = Math.min(dueDay, daysInMonth);
     const dueDate = new Date(year, month, actualDueDay);
@@ -288,7 +287,9 @@ export function generateContractSchedule(
       }
     }
 
-    const isPast = monthIndex < nowMonthIndex;
+    const isPast =
+      monthIndex < nowMonthIndex ||
+      (monthIndex === nowMonthIndex && toDayMidnight(referenceDate) > toDayMidnight(dueDate));
     const isCurrent = monthIndex === nowMonthIndex;
     const isAdvance = monthIndex > nowMonthIndex;
 
