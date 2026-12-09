@@ -748,8 +748,33 @@ export const ProprietaireDashboardView: React.FC<ProprietaireDashboardViewProps>
           <PriorityNotificationSkeleton />
         </div>
       ) : (() => {
-        // Demandes réelles en attente
-        const pendingApps = realApplications.filter((a: any) => a.status === 'en_attente');
+        // Demandes réelles en attente (exclure toute demande refusée ou dont le logement est déjà loué/attribué)
+        const activeContractPropIds = new Set(
+          (realContracts || [])
+            .filter((c: any) => c.status === 'actif' || c.status === 'contrat_actif')
+            .map((c: any) => String(c.property_id || c.property?.id || '').trim())
+            .filter(Boolean)
+        );
+        const activeContractPropTitles = new Set(
+          (realContracts || [])
+            .filter((c: any) => c.status === 'actif' || c.status === 'contrat_actif')
+            .map((c: any) => String(c.property_title || c.property?.title || '').trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const rentedPropIds = new Set(
+          (realProperties || [])
+            .filter((pr: any) => pr.status === 'loue' || pr.status === 'desactive' || Boolean(pr.deleted_at))
+            .map((pr: any) => String(pr.id || '').trim())
+            .filter(Boolean)
+        );
+        const pendingApps = realApplications.filter((a: any) => {
+          if (a.status !== 'en_attente') return false;
+          const pId = String(a.property_id || '').trim();
+          const pTitle = String(a.property_title || '').trim().toLowerCase();
+          if (pId && (activeContractPropIds.has(pId) || rentedPropIds.has(pId))) return false;
+          if (!pId && pTitle && activeContractPropTitles.has(pTitle)) return false;
+          return true;
+        });
         // Paiements réels en attente (exclure formellement les règlements validés, scellés, de test ou ayant déjà une quittance générée)
         const pendingPayments = realPayments.filter((p: any) => {
           if (p.status === 'annule' || p.status === 'supprime' || p.status === 'refuse' || p.status === 'rejete') return false;

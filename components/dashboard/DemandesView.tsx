@@ -1547,10 +1547,28 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
   // Onglet de filtre pour séparer les demandes actives des contrats scellés/historiques (Règle 1 & 2)
   const [activeTabFilter, setActiveTabFilter] = useState<'actives' | 'finalisees' | 'refusees'>('actives');
 
-  const filteredApps = applications.filter((app) => {
-    // 1. Filtrage par onglet métier
+  // Helper : détermine si une demande est effectivement refusée (statut refusé OU logement déjà attribué à un autre)
+  const isEffectivelyRefused = (app: RentalApplication) => {
     const isFinalized = app.status === 'contrat_actif';
-    const isRefused = app.status === 'refusee';
+    if (isFinalized) return false;
+    if (app.status === 'refusee' || (app.status as string) === 'refuse') return true;
+    const isRetained =
+      Boolean(app.candidate_selected) ||
+      app.status === 'validee' ||
+      app.status === 'en_redaction_bail' ||
+      app.status === 'en_attente_signature_locataire' ||
+      app.status === 'contrat_signe_locataire' ||
+      Boolean(app.contract_transmitted);
+    if (!isRetained && propertyHasActiveContract(app.property_id, app.property_title)) {
+      return true;
+    }
+    return false;
+  };
+
+  const filteredApps = applications.filter((app) => {
+    // 1. Filtrage par onglet métier : les demandes refusées (ou sur logement déjà attribué) quittent "Demandes en cours"
+    const isFinalized = app.status === 'contrat_actif';
+    const isRefused = isEffectivelyRefused(app);
 
     if (activeTabFilter === 'actives') {
       if (isFinalized || isRefused) return false;
@@ -1621,7 +1639,7 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
         >
           <span>Demandes en cours</span>
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-100 text-blue-800">
-            {applications.filter(a => a.status !== 'contrat_actif' && a.status !== 'refusee').length}
+            {applications.filter(a => a.status !== 'contrat_actif' && !isEffectivelyRefused(a)).length}
           </span>
         </button>
 
@@ -1651,7 +1669,7 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
         >
           <span>Demandes clôturées</span>
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-100 text-rose-800">
-            {applications.filter(a => a.status === 'refusee').length}
+            {applications.filter(a => isEffectivelyRefused(a)).length}
           </span>
         </button>
       </div>

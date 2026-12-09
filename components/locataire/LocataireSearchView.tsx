@@ -1424,6 +1424,19 @@ export const LocataireSearchView: React.FC<LocataireSearchViewProps> = ({
                         setShowKycBlockModal(true);
                         return;
                       }
+                      const hasActiveApp = tenantApplications.some(
+                        (a: any) =>
+                          (a.property_id === property.id ||
+                            (a.property_title &&
+                              property.title &&
+                              a.property_title.trim().toLowerCase() === property.title.trim().toLowerCase())) &&
+                          !['refusee', 'refuse', 'annulee', 'termine', 'resilie'].includes(String(a.status || '').toLowerCase())
+                      );
+                      if (hasActiveApp) {
+                        setSelectedProperty(property);
+                        setDuplicateAppModal(true);
+                        return;
+                      }
                       setSelectedProperty(property);
                       setShowApplyModal(true);
                     }}

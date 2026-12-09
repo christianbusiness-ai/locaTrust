@@ -449,6 +449,7 @@ export async function createRentalApplication(app: Partial<RentalApplication> & 
   let resolvedCaution = Number(app.caution_amount || 0);
   let resolvedTitle = (app.property_title || '').trim();
   let resolvedAddress = (app.property_address || '').trim();
+  let isPropertyAvailable = false;
 
   // Contrôle serveur + enrichissement automatique depuis public.properties
   try {
@@ -460,6 +461,7 @@ export async function createRentalApplication(app: Partial<RentalApplication> & 
         .maybeSingle();
 
       if (propData) {
+        isPropertyAvailable = propData.status === 'disponible';
         if (propData.status === 'loue') {
           return { data: null, error: "Ce logement est déjà loué et n'accepte plus de candidatures.", alreadyRented: true };
         }
@@ -500,7 +502,7 @@ export async function createRentalApplication(app: Partial<RentalApplication> & 
         .from('rental_applications')
         .select('*')
         .eq('property_id', app.property_id)
-        .neq('status', 'refusee');
+        .not('status', 'in', '("refusee","refuse","annulee")');
 
       if (resolvedTenantId) {
         checkQuery = checkQuery.eq('tenant_id', resolvedTenantId);
@@ -516,9 +518,11 @@ export async function createRentalApplication(app: Partial<RentalApplication> & 
           existingRow.status === 'termine' ||
           existingRow.status === 'resilie' ||
           existingRow.status === 'annulee' ||
+          existingRow.status === 'refusee' ||
+          existingRow.status === 'refuse' ||
           existingDocs.contract_status === 'termine' ||
           existingDocs.contract_status === 'resilie' ||
-          (existingRow.status === 'contrat_actif' && (propertyCheckData?.status === 'disponible' || isPropertyAvailable));
+          (existingRow.status === 'contrat_actif' && isPropertyAvailable);
 
         if (!isPastOrTerminated) {
           if (!existingRow.owner_id && resolvedOwnerId) {
