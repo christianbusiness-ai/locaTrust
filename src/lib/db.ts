@@ -130,6 +130,7 @@ export interface PublicCatalogProperty {
   authorized_activity?: string;
   status: 'disponible';
   photos: string[];
+  videos: string[];
   publisher_type: 'agence' | 'proprietaire';
   created_at: string;
 }
@@ -173,6 +174,13 @@ function sanitizePublicPropertyRow(p: any): PublicCatalogProperty | null {
     : [];
   const cleanPhotos = rawPhotos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
 
+  const rawVideos = Array.isArray(p.videos)
+    ? p.videos
+    : typeof p.video_url === 'string' && p.video_url
+    ? [p.video_url]
+    : [];
+  const cleanVideos = rawVideos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+
   return {
     id: idStr,
     title: String(p.title || 'Logement disponible').trim(),
@@ -195,6 +203,7 @@ function sanitizePublicPropertyRow(p: any): PublicCatalogProperty | null {
     authorized_activity: p.authorized_activity ? String(p.authorized_activity) : undefined,
     status: 'disponible',
     photos: cleanPhotos,
+    videos: cleanVideos,
     publisher_type: p.agency_id ? 'agence' : 'proprietaire',
     created_at: p.created_at || new Date().toISOString()
   };
@@ -209,7 +218,7 @@ export async function getPublicCatalogProperties(
     let query = supabase
       .from('properties')
       .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, deleted_at, created_at',
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, videos, deleted_at, created_at',
         { count: 'exact' }
       )
       .eq('status', 'disponible')
@@ -291,7 +300,7 @@ export async function getPublicPropertyById(
     const { data, error } = await supabase
       .from('properties')
       .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, deleted_at, created_at'
+        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, videos, deleted_at, created_at'
       )
       .eq('id', propertyId)
       .eq('status', 'disponible')

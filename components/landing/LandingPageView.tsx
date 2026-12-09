@@ -24,7 +24,8 @@ import {
   Globe,
   CreditCard,
   Loader2,
-  ArrowUpDown
+  ArrowUpDown,
+  Video
 } from 'lucide-react';
 import { UserRole } from '@/types/database.types';
 import { formatFCFA } from '@/lib/utils';
@@ -748,6 +749,16 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           {prop.type.replace(/-/g, ' ')}
                         </span>
                       </div>
+
+                      {/* Badge Vidéo si disponible */}
+                      {prop.videos && prop.videos.length > 0 && (
+                        <div className="absolute top-3.5 right-3.5">
+                          <span className="px-2.5 py-1 rounded-full bg-blue-600/95 backdrop-blur-md text-white text-[10px] font-extrabold shadow-sm inline-flex items-center gap-1">
+                            <Video className="w-3 h-3" />
+                            <span>Vidéo</span>
+                          </span>
+                        </div>
+                      )}
 
                       {/* Badge éditeur (Agence / Propriétaire) */}
                       <div className="absolute bottom-3 left-3.5">

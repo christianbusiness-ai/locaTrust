@@ -21,7 +21,8 @@ import {
   Sofa,
   Sparkles,
   UserPlus,
-  LogIn
+  LogIn,
+  Video
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PublicCatalogProperty } from '@/src/lib/db';
@@ -52,7 +53,26 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
   const [photoIndex, setPhotoIndex] = useState(0);
 
   const photos = property.photos || [];
+  const videos = property.videos || [];
   const activePhoto = photos[photoIndex] || null;
+
+  const getEmbedUrl = (url: string): string | null => {
+    try {
+      if (url.includes('youtube.com/watch')) {
+        const v = new URL(url).searchParams.get('v');
+        if (v) return `https://www.youtube.com/embed/${v}`;
+      }
+      if (url.includes('youtu.be/')) {
+        const v = url.split('youtu.be/')[1]?.split(/[?&]/)[0];
+        if (v) return `https://www.youtube.com/embed/${v}`;
+      }
+      if (url.includes('vimeo.com/')) {
+        const v = url.split('vimeo.com/')[1]?.split(/[?&/]/)[0];
+        if (v && /^\d+$/.test(v)) return `https://player.vimeo.com/video/${v}`;
+      }
+    } catch {}
+    return null;
+  };
 
   const locationParts = [property.quartier, property.commune, property.city, property.country].filter(Boolean);
   const fullLocation = locationParts.join(', ');
@@ -157,6 +177,54 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
                 <img src={url} alt="" className="w-full h-full object-cover" />
               </button>
             ))}
+          </div>
+        )}
+
+        {/* Vidéos du logement (lisibles publiquement par tous les visiteurs) */}
+        {videos.length > 0 && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <Video className="w-4 h-4 text-blue-600" />
+              <span>Visite vidéo du logement ({videos.length})</span>
+            </h3>
+            <div className="grid grid-cols-1 gap-3">
+              {videos.map((videoUrl, idx) => {
+                const embedUrl = getEmbedUrl(videoUrl);
+                if (embedUrl) {
+                  return (
+                    <div
+                      key={`${property.id}-vid-${idx}`}
+                      className="rounded-2xl overflow-hidden bg-black aspect-video border border-slate-200 shadow-sm"
+                    >
+                      <iframe
+                        src={embedUrl}
+                        title={`Vidéo ${idx + 1} - ${property.title}`}
+                        className="w-full h-full"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={`${property.id}-vid-${idx}`}
+                    className="rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-sm"
+                  >
+                    <video
+                      src={videoUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      controlsList="nodownload"
+                      className="w-full max-h-[420px] object-contain bg-black"
+                    >
+                      Votre navigateur ne prend pas en charge la lecture vidéo.
+                    </video>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
