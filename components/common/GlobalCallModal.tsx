@@ -262,33 +262,65 @@ export const GlobalCallModal: React.FC = () => {
   const [cameraPermissionStatus, setCameraPermissionStatus] = useState<'prompt' | 'granted' | 'denied' | 'requesting'>('prompt');
   const [hasRemoteVideo, setHasRemoteVideo] = useState<boolean>(false);
   const [isRequestingMedia, setIsRequestingMedia] = useState<boolean>(false);
+  const isRequestingMediaRef = useRef<boolean>(false);
   const [mediaErrorMessage, setMediaErrorMessage] = useState<string>('');
 
-  // Démarrer spécifiquement la caméra physique (flux vidéo HD/standard) sans être bloqué par le micro
+  // Démarrer spécifiquement la caméra physique (flux vidéo HD/standard) sans collision concurrente
   const startVideoTrackDirectly = async (facing: 'user' | 'environment' = 'user'): Promise<MediaStreamTrack | null> => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
-    setIsRequestingMedia(true);
-    let vTrack: MediaStreamTrack | null = null;
-
-    const attempts = [
-      { video: { facingMode: facing } },
-      { video: true },
-      { video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: facing } }
-    ];
-
-    for (const constraint of attempts) {
-      try {
-        const vStream = await navigator.mediaDevices.getUserMedia(constraint);
-        if (vStream.getVideoTracks().length > 0) {
-          vTrack = vStream.getVideoTracks()[0];
-          break;
-        }
-      } catch (err) {
-        console.warn('Tentative capture vidéo avec contrainte', constraint, err);
-      }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMediaErrorMessage("Votre navigateur ne prend pas en charge la caméra (HTTPS requis).");
+      return null;
     }
 
-    setIsRequestingMedia(false);
+    // Si une piste vidéo vivante est déjà active, la réutiliser directement
+    const existingLiveTrack = localStreamRef.current
+      ?.getVideoTracks()
+      .find((t) => t.readyState === 'live');
+    if (existingLiveTrack) {
+      existingLiveTrack.enabled = true;
+      setHasRealCameraTrack(true);
+      setCameraPermissionStatus('granted');
+      setMediaErrorMessage('');
+      if (localVideoRef.current && localStreamRef.current) {
+        attachStreamToVideo(localVideoRef.current, localStreamRef.current);
+      }
+      return existingLiveTrack;
+    }
+
+    if (isRequestingMediaRef.current) {
+      return null;
+    }
+
+    isRequestingMediaRef.current = true;
+    setIsRequestingMedia(true);
+    let vTrack: MediaStreamTrack | null = null;
+    let lastErr: any = null;
+
+    const attempts: MediaStreamConstraints[] = [
+      { video: { facingMode: facing } },
+      { video: true },
+      { video: { width: { ideal: 640 }, height: { ideal: 480 } } }
+    ];
+
+    try {
+      for (const constraint of attempts) {
+        try {
+          const vStream = await navigator.mediaDevices.getUserMedia(constraint);
+          const tracks = vStream.getVideoTracks();
+          if (tracks.length > 0 && tracks[0].readyState === 'live') {
+            vTrack = tracks[0];
+            vTrack.enabled = true;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          console.warn('Tentative capture vidéo avec contrainte', constraint, err);
+        }
+      }
+    } finally {
+      isRequestingMediaRef.current = false;
+      setIsRequestingMedia(false);
+    }
 
     if (vTrack) {
       if (!localStreamRef.current) {
@@ -303,22 +335,35 @@ export const GlobalCallModal: React.FC = () => {
 
       setHasRealCameraTrack(true);
       setCameraPermissionStatus('granted');
+      setMediaErrorMessage('');
       setActiveCall((prev) => (prev ? { ...prev, isCamOff: false } : null));
 
       if (peerConnectionRef.current) {
         addTracksToPeerConnection(peerConnectionRef.current, localStreamRef.current);
       }
 
+      if (localVideoRef.current) {
+        attachStreamToVideo(localVideoRef.current, localStreamRef.current);
+      }
       syncVideoElements();
       const elById = document.getElementById("localVideo") as HTMLVideoElement | null;
       if (elById) {
-        elById.srcObject = localStreamRef.current;
-        elById.play().catch(() => {});
+        attachStreamToVideo(elById, localStreamRef.current);
       }
       return vTrack;
     }
+
     setCameraPermissionStatus('denied');
     setHasRealCameraTrack(false);
+    if (lastErr?.name === 'NotAllowedError' || lastErr?.name === 'PermissionDeniedError') {
+      setMediaErrorMessage("Accès caméra refusé. Autorisez la caméra dans les paramètres du navigateur puis cliquez sur Réessayer.");
+    } else if (lastErr?.name === 'NotReadableError' || lastErr?.name === 'TrackStartError') {
+      setMediaErrorMessage("La caméra est déjà utilisée par une autre application. Fermez-la puis cliquez sur Réessayer.");
+    } else if (lastErr?.name === 'NotFoundError' || lastErr?.name === 'DevicesNotFoundError') {
+      setMediaErrorMessage("Aucune caméra détectée sur cet appareil.");
+    } else {
+      setMediaErrorMessage("Impossible d'activer la caméra. Cliquez sur « Activer la caméra » pour réessayer.");
+    }
     return null;
   };
 
@@ -437,9 +482,10 @@ export const GlobalCallModal: React.FC = () => {
     } catch {}
   };
 
-  // Synchronisation systématique des flux vidéo avec les éléments <video> réels du DOM
+  // Synchronisation systématique des flux vidéo avec les éléments <video> réels du DOM (sans closure obsolète)
   const syncVideoElements = () => {
-    if (activeCall?.status === 'ringing') {
+    const currentCall = activeCallRef.current;
+    if (currentCall?.status === 'ringing') {
       if (localVideoRef.current && localStreamRef.current) {
         attachStreamToVideo(localVideoRef.current, localStreamRef.current);
       }
@@ -575,11 +621,19 @@ export const GlobalCallModal: React.FC = () => {
   // Synchronisation continue des flux vidéo lors de l'apparition du modal ou permutation PiP
   useEffect(() => {
     if (activeCall && activeCall.callType === 'video') {
+      const hasLiveLocalVideo = Boolean(
+        localStreamRef.current?.getVideoTracks().some((t) => t.readyState === 'live')
+      );
       const prefetched = (window as any).__locatrust_prefetched_stream as MediaStream | undefined;
-      if (!localStreamRef.current && prefetched && prefetched.active && prefetched.getVideoTracks().length > 0) {
+      const prefetchedHasLiveVideo = Boolean(
+        prefetched && prefetched.active && prefetched.getVideoTracks().some((t) => t.readyState === 'live')
+      );
+
+      if (!hasLiveLocalVideo && prefetchedHasLiveVideo && prefetched) {
         localStreamRef.current = prefetched;
         setHasRealCameraTrack(true);
         setCameraPermissionStatus('granted');
+        setMediaErrorMessage('');
         if (localVideoRef.current) {
           attachStreamToVideo(localVideoRef.current, prefetched);
         }
@@ -588,13 +642,13 @@ export const GlobalCallModal: React.FC = () => {
         }
         setupAudioVolumeAnalysis(prefetched);
         syncVideoElements();
-      } else if (!localStreamRef.current && !isRequestingMedia) {
+      } else if (!hasLiveLocalVideo && !isRequestingMediaRef.current && cameraPermissionStatus !== 'denied') {
         requestCameraPermissionManually(activeCall.isFrontCam ? 'user' : 'environment');
       }
 
       syncVideoElements();
-      const t1 = setTimeout(syncVideoElements, 80);
-      const t2 = setTimeout(syncVideoElements, 300);
+      const t1 = setTimeout(syncVideoElements, 120);
+      const t2 = setTimeout(syncVideoElements, 400);
       return () => {
         clearTimeout(t1);
         clearTimeout(t2);
@@ -1400,9 +1454,16 @@ export const GlobalCallModal: React.FC = () => {
                       <h3 className="text-2xl font-bold text-white tracking-wide">
                         {activeCall.peerName}
                       </h3>
-                      <p className="text-xs font-semibold text-blue-400 mt-3 animate-pulse">
-                        Connexion à la caméra...
+                      <p className="text-xs font-semibold text-blue-400 mt-3">
+                        {mediaErrorMessage || (isRequestingMedia ? 'Activation de la caméra...' : 'Connexion à la caméra...')}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => requestCameraPermissionManually(activeCall.isFrontCam ? 'user' : 'environment')}
+                        className="mt-4 px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-lg transition-all cursor-pointer pointer-events-auto"
+                      >
+                        Activer la caméra
+                      </button>
                     </div>
                   )}
 

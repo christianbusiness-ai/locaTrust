@@ -936,11 +936,22 @@ export const MessagerieView: React.FC<MessagerieViewProps> = ({ userRole = 'prop
   // Video Call Handler (Appel Vidéo Réel avec Caméra Physique & Micro via GlobalCallModal)
   const handleStartVideoCall = async () => {
     if (!activeContact) return;
+    // Nettoyer tout ancien flux pré-capturé résiduel avant d'ouvrir la caméra
+    try {
+      const oldStream = (window as any).__locatrust_prefetched_stream as MediaStream | undefined;
+      if (oldStream && oldStream.getTracks) {
+        oldStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+      }
+      delete (window as any).__locatrust_prefetched_stream;
+    } catch {}
+
     let prefetchedVideo: MediaStream | null = null;
     try {
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         prefetchedVideo = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: 'user' },
           audio: true
         });
       }
@@ -955,8 +966,10 @@ export const MessagerieView: React.FC<MessagerieViewProps> = ({ userRole = 'prop
       }
     }
 
-    if (prefetchedVideo) {
+    if (prefetchedVideo && prefetchedVideo.getVideoTracks().some((t) => t.readyState === 'live')) {
       (window as any).__locatrust_prefetched_stream = prefetchedVideo;
+    } else {
+      prefetchedVideo = null;
     }
 
     window.dispatchEvent(

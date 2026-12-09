@@ -1,19 +1,19 @@
 /**
  * LocaTrust Session Security & Expiration Management
- * Règle demandée :
- * 1. Déconnexion automatique après 30 MINUTES d'écran en veille ou d'inactivité
- *    (Si l'écran est en veille moins de 30 min, l'utilisateur reste connecté sans interruption).
- * 2. Déconnexion automatique immédiate si l'utilisateur quitte ou ferme totalement son navigateur
- *    (Géré par sessionStorage qui est automatiquement purgé à la fermeture du navigateur).
+ * Règle métier :
+ * - Les comptes restent connectés entre les ouvertures d'onglets / mises en veille
+ *   afin d'éviter toute déconnexion inutile.
+ * - Déconnexion automatique si le compte reste totalement inactif pendant 2 MOIS (60 jours).
  */
 
-// Durée maximale autorisée en mode veille / inactivité : 30 minutes (1 800 000 ms)
-export const MAX_VEILLE_INACTIVITY_MS = 30 * 60 * 1000;
+// Durée maximale d'inactivité autorisée : 60 jours (2 mois)
+export const MAX_VEILLE_INACTIVITY_MS = 60 * 24 * 60 * 60 * 1000;
 
 export const SESSION_KEYS = {
   BROWSER_SESSION: 'locatrust_browser_session_active',
   SESSION_START: 'locatrust_session_start_time',
   LAST_ACTIVITY: 'locatrust_last_activity_time',
+  LAST_ACTIVITY_PERSIST: 'locatrust_last_activity_at',
   DEVICE_REMEMBER: 'locatrust_remember_device',
 };
 
@@ -52,6 +52,7 @@ export function recordUserActivity(force = false): void {
   try {
     sessionStorage.setItem(SESSION_KEYS.BROWSER_SESSION, 'true');
     sessionStorage.setItem(SESSION_KEYS.LAST_ACTIVITY, now.toString());
+    localStorage.setItem(SESSION_KEYS.LAST_ACTIVITY_PERSIST, now.toString());
     if (!sessionStorage.getItem(SESSION_KEYS.SESSION_START)) {
       sessionStorage.setItem(SESSION_KEYS.SESSION_START, now.toString());
     }
@@ -64,20 +65,29 @@ export function recordUserActivity(force = false): void {
 export function markSessionActive(): void {
   if (typeof window === 'undefined') return;
   try {
+    const now = Date.now().toString();
     sessionStorage.setItem(SESSION_KEYS.BROWSER_SESSION, 'true');
-    sessionStorage.setItem(SESSION_KEYS.LAST_ACTIVITY, Date.now().toString());
+    sessionStorage.setItem(SESSION_KEYS.LAST_ACTIVITY, now);
+    localStorage.setItem(SESSION_KEYS.LAST_ACTIVITY_PERSIST, now);
   } catch {}
 }
 
 /**
- * Vérifie si la session est expirée.
- * Les sessions LocaTrust sont gérées de façon persistante par Supabase Auth
- * (autoRefreshToken + persistSession) afin d'éviter toute déconnexion inutile
- * lors d'un changement d'onglet, d'une mise en veille mobile ou d'un rechargement.
- * La déconnexion n'intervient que sur action volontaire ou révocation serveur.
+ * Vérifie si la session est expirée :
+ * - Ne déconnecte PAS à la fermeture d'onglet ni après une courte veille.
+ * - Déconnecte automatiquement si le compte n'a eu aucune activité pendant plus de 2 mois (60 jours).
  */
 export function isSessionExpired(): boolean {
-  return false;
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastActivityStr = localStorage.getItem(SESSION_KEYS.LAST_ACTIVITY_PERSIST);
+    if (!lastActivityStr) return false;
+    const lastActivity = Number(lastActivityStr);
+    if (isNaN(lastActivity) || lastActivity <= 0) return false;
+    return Date.now() - lastActivity > MAX_VEILLE_INACTIVITY_MS;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -89,6 +99,7 @@ export function clearSecuritySession(): void {
     sessionStorage.removeItem(SESSION_KEYS.BROWSER_SESSION);
     sessionStorage.removeItem(SESSION_KEYS.LAST_ACTIVITY);
     sessionStorage.removeItem(SESSION_KEYS.SESSION_START);
+    localStorage.removeItem(SESSION_KEYS.LAST_ACTIVITY_PERSIST);
     localStorage.removeItem('locatrust_active_user');
     localStorage.removeItem('locatrust_active_role');
   } catch {}
