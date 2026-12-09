@@ -11,7 +11,7 @@ export async function enrichPropertiesWithProfiles(properties: any[]) {
     try {
       const { data: profs } = await supabase
         .from('profiles')
-        .select('id, full_name, phone, account_type, avatar_url, city, commune')
+        .select('id, full_name, account_type, avatar_url, city, commune')
         .in('id', ownerIds);
       if (profs) {
         profs.forEach((pr) => profilesMap.set(pr.id, pr));
@@ -34,7 +34,6 @@ export async function enrichPropertiesWithProfiles(properties: any[]) {
       owner: ownerProfile ? {
         id: ownerProfile.id,
         full_name: ownerProfile.full_name,
-        phone: ownerProfile.phone,
         account_type: ownerProfile.account_type,
         avatar_url: ownerProfile.avatar_url
       } : p.owner,
@@ -42,7 +41,7 @@ export async function enrichPropertiesWithProfiles(properties: any[]) {
       agency_name: isAgency ? (p.agency_name || ownerProfile?.full_name || p.owner_name) : undefined,
       is_agency: isAgency,
       owner_avatar: ownerAvatar,
-      owner_phone: ownerProfile?.phone || p.owner_phone,
+      owner_phone: '',
       photos: Array.isArray(p.photos) ? p.photos : (p.images && Array.isArray(p.images) ? p.images : (p.photo ? [p.photo] : [])),
       location: p.location || {
         city: p.city || 'Abidjan',

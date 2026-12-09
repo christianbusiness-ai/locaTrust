@@ -174,7 +174,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
         setCautionPendingCount(countCautions);
 
-        const countMsgs = activeTab === 'messages' ? 0 : getUnreadMessagesCountForUser(
+        // Compteur façon WhatsApp : reflète toujours le vrai nombre de messages non lus
+        // jusqu'à l'ouverture effective de chaque conversation concernée
+        const countMsgs = getUnreadMessagesCountForUser(
           user ? { id: user.id, email: user.email, role: user.role || currentRole } : { role: currentRole }
         );
         setMsgCount(countMsgs);
@@ -206,7 +208,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'feed', name: "Fil d'actualité", icon: LayoutDashboard },
     { id: 'favorites', name: 'Favoris', icon: Heart },
     { id: 'applications', name: 'Demandes', icon: Eye, badge: appCount > 0 ? appCount : undefined },
-    { id: 'messages', name: 'Messages', icon: MessageSquare, badge: (activeTab !== 'messages' && msgCount > 0) ? msgCount : undefined },
+    { id: 'messages', name: 'Messages', icon: MessageSquare, badge: msgCount > 0 ? msgCount : undefined },
     { id: 'visits', name: 'Visites', icon: Calendar },
     { id: 'contracts', name: 'Contrats', icon: FileText, badge: contractCount > 0 ? contractCount : undefined },
     { id: 'payments', name: 'Paiements', icon: CreditCard },
@@ -240,7 +242,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'contracts', name: 'Contrats', icon: FileText, badge: contractCount > 0 ? contractCount : undefined },
     { id: 'payments', name: 'Paiements & Loyers', icon: CreditCard },
     { id: 'guarantees', name: 'Cautions', icon: ShieldCheck, badge: cautionPendingCount > 0 ? cautionPendingCount : undefined },
-    { id: 'messages', name: 'Messagerie', icon: MessageSquare, badge: (activeTab !== 'messages' && msgCount > 0) ? msgCount : undefined },
+    { id: 'messages', name: 'Messagerie', icon: MessageSquare, badge: msgCount > 0 ? msgCount : undefined },
     { id: 'visits', name: 'Visites', icon: Calendar },
     { id: 'documents', name: 'Documents', icon: Folder },
     { id: 'receipts', name: 'Reçus & Quittances', icon: Receipt },

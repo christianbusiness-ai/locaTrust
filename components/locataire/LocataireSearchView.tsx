@@ -421,7 +421,7 @@ export const LocataireSearchView: React.FC<LocataireSearchViewProps> = ({
         try {
           const { data: profData } = await supabase
             .from('profiles')
-            .select('id, full_name, phone, account_type')
+            .select('id, full_name, account_type')
             .in('id', Array.from(ownerIdsToFetch));
           if (profData) {
             profData.forEach((prof) => fetchedProfilesMap.set(prof.id, prof));

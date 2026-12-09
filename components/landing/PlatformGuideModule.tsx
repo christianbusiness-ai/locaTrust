@@ -720,13 +720,13 @@ export const PlatformGuideModule: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Email ou WhatsApp *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Adresse email *</label>
                   <input
                     type="text"
                     required
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
-                    placeholder="Ex: emmanuel@gmail.com ou +225 07 00 00 00"
+                    placeholder="Ex: emmanuel@gmail.com"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
