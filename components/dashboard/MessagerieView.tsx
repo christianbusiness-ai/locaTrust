@@ -619,21 +619,11 @@ export const MessagerieView: React.FC<MessagerieViewProps> = ({ userRole = 'prop
       )
       .subscribe();
 
-    // Polling doux de synchronisation automatique sans perturber le scroll (uniquement si l'onglet est actif)
-    const heartbeat = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        refreshMessages();
-        if (currentUserId) {
-          fetchSupabaseMessages(currentUserId).then(() => refreshMessages()).catch(() => {});
-        }
-      }
-    }, 20000);
-
+    // Synchronisation pilotée par Supabase Realtime (postgres_changes) + événements locaux (zéro polling Egress)
     return () => {
       window.removeEventListener('locatrust:messages_updated', handleMessagesUpdated);
       window.removeEventListener('locatrust:messages-updated', handleMessagesUpdated);
       window.removeEventListener('storage', handleStorage);
-      clearInterval(heartbeat);
       try {
         supabase.removeChannel(realtimeChatChannel);
       } catch {}

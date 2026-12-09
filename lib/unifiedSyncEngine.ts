@@ -1058,21 +1058,7 @@ export function startLiveBackgroundSync(userId: string, role?: string): void {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('focus', handleFocusOrVisible);
     window.removeEventListener('visibilitychange', handleVisibilityChange);
-    if (bgSyncInterval) {
-      clearInterval(bgSyncInterval);
-      bgSyncInterval = null;
-    }
   };
-
-  // 5. Synchronisation douce et silencieuse en arrière-plan (toutes les 2 min) pour garantir que les données
-  // fraîches arrivent sans jamais forcer l'utilisateur à actualiser manuellement la page tout en préservant le quota
-  if (!bgSyncInterval) {
-    bgSyncInterval = setInterval(() => {
-      if (document.visibilityState === 'visible' && bgSyncActiveUserId && !isLoggingOutInProgress()) {
-        syncUserData(bgSyncActiveUserId, bgSyncActiveRole).catch(() => {});
-      }
-    }, 120000);
-  }
 }
 
 /**

@@ -8,27 +8,25 @@ import { getUnifiedReceipts, saveUnifiedReceipts, upsertUnifiedReceipt } from '@
 
 const STORAGE_KEY = 'locatrust_deposits_v1';
 
-export const INITIAL_DEPOSITS: Deposit[] = [];
-
 export function getStoredDeposits(): Deposit[] {
-  if (typeof window === 'undefined') return INITIAL_DEPOSITS;
+  if (typeof window === 'undefined') return [];
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       raw = localStorage.getItem('locatrust_caution_deposits');
     }
-    if (!raw) return INITIAL_DEPOSITS;
+    if (!raw) return [];
     // Purger uniquement les données fictives de démonstration résiduelles avec noms factices
     if (raw.includes("Koffi N'Guessan") || raw.includes('Amina Diabaté')) {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('locatrust_caution_deposits');
-      return INITIAL_DEPOSITS;
+      return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_DEPOSITS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
     console.error('Error loading deposits from localStorage:', err);
-    return INITIAL_DEPOSITS;
+    return [];
   }
 }
 

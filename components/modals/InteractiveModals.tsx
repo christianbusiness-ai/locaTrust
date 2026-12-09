@@ -32,7 +32,6 @@ import {
   Lock
 } from 'lucide-react';
 import { formatFCFA } from '@/lib/utils';
-import jsPDF from 'jspdf';
 import confetti from 'canvas-confetti';
 import { createProperty, uploadFileToStorage } from '@/lib/supabase/services';
 import { useAuth } from '@/src/context/AuthContext';

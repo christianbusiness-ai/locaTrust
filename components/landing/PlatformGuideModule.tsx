@@ -27,6 +27,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
+import { supabase } from '@/src/lib/supabase';
 
 export const PlatformGuideModule: React.FC = () => {
   const navigate = useNavigate();
@@ -38,6 +39,8 @@ export const PlatformGuideModule: React.FC = () => {
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [contactMessage, setContactMessage] = useState('');
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [contactSubmitted, setContactSubmitted] = useState(false);
 
   useEffect(() => {
@@ -674,15 +677,37 @@ export const PlatformGuideModule: React.FC = () => {
               </div>
             ) : (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  setContactSubmitted(true);
-                  setContactName('');
-                  setContactEmail('');
-                  setContactMessage('');
+                  setContactError(null);
+                  setContactSubmitting(true);
+                  try {
+                    const { error } = await supabase.from('contact_messages').insert({
+                      full_name: contactName.trim(),
+                      contact_channel: contactEmail.trim(),
+                      message: contactMessage.trim()
+                    });
+                    if (error) {
+                      setContactError("Impossible d'envoyer le message pour le moment. Veuillez réessayer.");
+                      return;
+                    }
+                    setContactSubmitted(true);
+                    setContactName('');
+                    setContactEmail('');
+                    setContactMessage('');
+                  } catch {
+                    setContactError("Erreur réseau lors de l'envoi du message.");
+                  } finally {
+                    setContactSubmitting(false);
+                  }
                 }}
                 className="flex flex-col gap-3.5"
               >
+                {contactError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                    {contactError}
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Votre nom complet *</label>
                   <input
@@ -718,10 +743,11 @@ export const PlatformGuideModule: React.FC = () => {
                 </div>
                 <button
                   type="submit"
-                  className="mt-1 w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2"
+                  disabled={contactSubmitting}
+                  className="mt-1 w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Envoyer ma demande</span>
+                  <span>{contactSubmitting ? 'Envoi en cours...' : 'Envoyer ma demande'}</span>
                 </button>
               </form>
             )}

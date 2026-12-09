@@ -30,29 +30,6 @@ interface SupportTicket {
   replyDate?: string;
 }
 
-const INITIAL_TICKETS: SupportTicket[] = [
-  {
-    id: 'TK-2026-0842',
-    subject: 'Demande de précision sur la quittance de Juillet 2026',
-    category: 'Paiement & Quittance',
-    message: 'Bonjour, j\'ai effectué le paiement le 03 Juillet via Wave mais le libellé sur la quittance indique 04 Juillet. Pouvez-vous vérifier ? Merci.',
-    date: '10 Août 2026',
-    status: 'repondu',
-    lastReply: 'Bonjour M. N\'Guessan, nous confirmons que la date de valeur bancaire est bien le 03 Juillet. La quittance rectificative certifiée a été actualisée dans votre espace Reçus.',
-    replyDate: '10 Août 2026 à 14:15',
-  },
-  {
-    id: 'TK-2026-0711',
-    subject: 'Confirmation de séquestre de ma caution de 300 000 FCFA',
-    category: 'Caution & Garantie',
-    message: 'Bonjour l\'équipe, je souhaitais avoir l\'attestation officielle de séquestre pour mon dossier bancaire.',
-    date: '20 Juillet 2026',
-    status: 'resolu',
-    lastReply: 'Bonjour, votre certificat de séquestre conforme Loi N° 2019-576 a été déposé dans votre section Cautions avec son QR Code infalsifiable.',
-    replyDate: '21 Juillet 2026 à 09:30',
-  }
-];
-
 interface LocataireSupportViewProps {
   userRole?: string;
 }
@@ -61,7 +38,7 @@ export const LocataireSupportView: React.FC<LocataireSupportViewProps> = ({
   userRole = 'locataire'
 }) => {
   const { user, profile } = useAuth();
-  const [tickets, setTickets] = useState<SupportTicket[]>(INITIAL_TICKETS);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
 
   const [newSubject, setNewSubject] = useState('');

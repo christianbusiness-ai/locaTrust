@@ -905,12 +905,6 @@ export const LocatairePaiementsView: React.FC = () => {
     window.addEventListener('focus', handleFocusOrVisible);
     document.addEventListener('visibilitychange', handleFocusOrVisible);
 
-    const periodicTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        fetchPaymentsData(true);
-      }
-    }, 120000);
-
     const handleOpenSignReceipt = (e: any) => {
       const pId = e.detail?.paymentId || e.detail?.payment_id;
       const rNum = e.detail?.receiptNumber || e.detail?.receipt_number;
@@ -946,7 +940,6 @@ export const LocatairePaiementsView: React.FC = () => {
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
       window.removeEventListener('locatrust:open_sign_receipt', handleOpenSignReceipt);
-      clearInterval(periodicTimer);
     };
   }, [user?.id]);
 

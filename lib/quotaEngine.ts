@@ -805,13 +805,6 @@ export function startBackgroundQuotaWorker(
     window.removeEventListener('locatrust:applications-updated', handleDomainMutation);
     window.removeEventListener('locatrust:properties-updated', handleDomainMutation);
   };
-
-  // Vérification périodique silencieuse et allégée en arrière-plan (uniquement si l'onglet est actif)
-  bgQuotaInterval = setInterval(() => {
-    if (bgActiveEntityId && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-      syncQuotaInBackground(bgActiveEntityId, role).catch(() => {});
-    }
-  }, 90000);
 }
 
 /**

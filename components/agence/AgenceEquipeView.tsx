@@ -26,7 +26,7 @@ export interface AgencyMemberItem {
   joined_date: string;
 }
 
-const INITIAL_TEAM_MEMBERS: AgencyMemberItem[] = [];
+
 
 export const AgenceEquipeView: React.FC = () => {
   const [team, setTeam] = useState<AgencyMemberItem[]>(() => {

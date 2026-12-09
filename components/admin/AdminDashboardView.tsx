@@ -121,12 +121,7 @@ export interface AdminSupportTicket {
   admin_reply?: string;
 }
 
-const INITIAL_SUPPORT_TICKETS: AdminSupportTicket[] = [];
 
-// Initial Clean States (Données réelles chargées depuis Supabase)
-const INITIAL_DOC_REQUESTS: DocumentVerificationRequest[] = [];
-const INITIAL_DISPUTES: DisputeDossier[] = [];
-const INITIAL_USERS: AdminUserAccount[] = [];
 
 interface AdminDashboardViewProps {
   activeTab?: string;
@@ -138,9 +133,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onSelectTab = () => {}
 }) => {
   // Store states
-  const [docRequests, setDocRequests] = useState<DocumentVerificationRequest[]>(INITIAL_DOC_REQUESTS);
-  const [disputes, setDisputes] = useState<DisputeDossier[]>(INITIAL_DISPUTES);
-  const [usersList, setUsersList] = useState<AdminUserAccount[]>(INITIAL_USERS);
+  const [docRequests, setDocRequests] = useState<DocumentVerificationRequest[]>([]);
+  const [disputes, setDisputes] = useState<DisputeDossier[]>([]);
+  const [usersList, setUsersList] = useState<AdminUserAccount[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [searchUserQuery, setSearchUserQuery] = useState('');
   const [searchDocQuery, setSearchDocQuery] = useState('');
@@ -480,7 +475,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         }
       } catch {}
     }
-    return INITIAL_SUPPORT_TICKETS;
+    return [];
   });
 
   const [selectedSupportTicket, setSelectedSupportTicket] = useState<AdminSupportTicket | null>(null);

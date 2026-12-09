@@ -30,7 +30,6 @@ import {
 } from '@/lib/quotaEngine';
 import { useAuth } from '@/src/context/AuthContext';
 import { SasPayService } from '@/src/lib/saspayService';
-import jsPDF from 'jspdf';
 import confetti from 'canvas-confetti';
 
 interface SubscriptionInvoice {
@@ -43,7 +42,7 @@ interface SubscriptionInvoice {
   status: 'Payé' | 'En attente';
 }
 
-const INITIAL_INVOICES: SubscriptionInvoice[] = [];
+
 
 export const AbonnementView: React.FC = () => {
   const { user, profile } = useAuth();
@@ -174,7 +173,7 @@ export const AbonnementView: React.FC = () => {
   };
 
   const currentPlan = calculateSubscription(activePropertiesCount);
-  const [invoices, setInvoices] = useState<SubscriptionInvoice[]>(INITIAL_INVOICES);
+  const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
 
   // Cycle réel de 30 jours pour l'abonnement
   const SUBSCRIPTION_CYCLE_DAYS = 30;
@@ -215,7 +214,8 @@ export const AbonnementView: React.FC = () => {
 
 
   // Generate and download subscription invoice PDF using jsPDF
-  const handleDownloadInvoice = (inv: SubscriptionInvoice) => {
+  const handleDownloadInvoice = async (inv: SubscriptionInvoice) => {
+    const { default: jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',

@@ -109,7 +109,7 @@ export const FRENCH_MONTHS = [
   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'
 ];
 
-export const MOCK_TENANT_RENT_SCHEDULE: MonthlyScheduleItem[] = [];
+
 
 /**
  * Formate un mois et une année en français (ex: "Octobre 2027")

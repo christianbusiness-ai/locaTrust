@@ -33,7 +33,6 @@ import {
   X
 } from 'lucide-react';
 import { Logo } from '@/components/common/Logo';
-import jsPDF from 'jspdf';
 import confetti from 'canvas-confetti';
 import { getLocaTrustVerificationQR } from '@/lib/qrCode';
 import { generateOfficialContractPdf } from '@/lib/contractPdfGenerator';

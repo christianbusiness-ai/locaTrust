@@ -27,16 +27,22 @@ interface TenantDocumentRow {
   tenant_name: string;
   tenant_avatar: string;
   tenant_phone: string;
+  tenant_email: string;
+  tenant_cni_url?: string;
+  owner_name: string;
+  owner_phone: string;
   property_title: string;
   property_address: string;
   contract_number: string;
   contract_date: string;
+  raw_contract: any;
   documents_count: number;
   documents: {
     title: string;
     type: 'contrat' | 'cni' | 'etat_des_lieux' | 'avenant' | 'assurance';
     date: string;
     file_name: string;
+    url?: string;
   }[];
 }
 
@@ -55,15 +61,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTenantRow, setSelectedTenantRow] = useState<TenantDocumentRow | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const loadDocuments = async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      // 1. Profils utilisateurs pour récupérer les avatars à jour
-      const { data: profilesData } = await supabase.from('profiles').select('id, full_name, email, phone, avatar_url');
-      const profilesMap = new Map((profilesData || []).map((p: any) => [p.id, p]));
-
       let combinedContracts: any[] = [];
       const currentUid = user?.id;
       const currentEmail = user?.email?.toLowerCase();
@@ -71,7 +75,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       if (currentUid) {
         const { data, error } = await supabase
           .from('contracts')
-          .select('*, property:properties(*)')
+          .select('*, property:properties(id, title, city, commune, quartier, address, type)')
           .or(`owner_id.eq.${currentUid},agency_id.eq.${currentUid},tenant_id.eq.${currentUid}`);
 
         if (!error && Array.isArray(data)) {
@@ -99,11 +103,33 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         } catch {}
       }
 
+      // 3. Charger uniquement les profils des parties concernées (économie Egress)
+      const participantIds = Array.from(
+        new Set(
+          combinedContracts
+            .flatMap((c: any) => [c.tenant_id, c.owner_id, c.agency_id])
+            .filter(Boolean)
+        )
+      );
+      const profilesMap = new Map<string, any>();
+      if (participantIds.length > 0) {
+        const { data: profilesData } = await supabase
+          .from('profiles')
+          .select('id, full_name, email, phone, avatar_url, id_document_url')
+          .in('id', participantIds);
+        (profilesData || []).forEach((p: any) => profilesMap.set(p.id, p));
+      }
+
       const rows: TenantDocumentRow[] = combinedContracts.map((c: any) => {
         const matchedProfile = profilesMap.get(c.tenant_id);
+        const ownerProfile = profilesMap.get(c.owner_id) || profilesMap.get(c.agency_id);
         const tName = matchedProfile?.full_name || c.tenant?.full_name || c.tenant_name || 'Locataire';
         const tAvatar = matchedProfile?.avatar_url || c.tenant?.avatar_url || c.tenant_avatar || '';
         const tPhone = matchedProfile?.phone || c.tenant?.phone || c.tenant_phone || '';
+        const tEmail = matchedProfile?.email || c.tenant?.email || c.tenant_email || '';
+        const tCniUrl = matchedProfile?.id_document_url || c.tenant?.id_document_url || '';
+        const oName = ownerProfile?.full_name || c.owner?.full_name || c.owner_name || 'Bailleur';
+        const oPhone = ownerProfile?.phone || c.owner?.phone || c.owner_phone || '';
         const pTitle = c.property?.title || c.property_title || 'Logement';
         const pAddress = c.property?.address || c.property_address || `${c.property?.commune || ''} ${c.property?.city || 'Abidjan'}`.trim() || 'Abidjan';
         const cntNum = c.contract_number || 'LT-2026';
@@ -114,23 +140,30 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           tenant_name: tName,
           tenant_avatar: tAvatar,
           tenant_phone: tPhone,
+          tenant_email: tEmail,
+          tenant_cni_url: tCniUrl,
+          owner_name: oName,
+          owner_phone: oPhone,
           property_title: pTitle,
           property_address: pAddress,
           contract_number: cntNum,
           contract_date: cntDate,
+          raw_contract: c,
           documents_count: 3,
           documents: [
             {
               title: 'Contrat de bail certifié conforme',
               type: 'contrat',
               date: cntDate,
-              file_name: `Contrat_Bail_${cntNum}.pdf`
+              file_name: `Contrat_Bail_${cntNum}.pdf`,
+              url: c.pdf_url || undefined
             },
             {
               title: 'Pièce d\'identité locataire (CNI)',
               type: 'cni',
               date: cntDate,
-              file_name: `CNI_${tName.replace(/\s+/g, '_')}.pdf`
+              file_name: `CNI_${tName.replace(/\s+/g, '_')}.pdf`,
+              url: tCniUrl || undefined
             },
             {
               title: 'État des lieux d\'entrée contradictoire',
@@ -147,6 +180,68 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       setLoadError(err?.message || 'Erreur lors du chargement des documents.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDownloadDocument = async (row: TenantDocumentRow, doc: TenantDocumentRow['documents'][number]) => {
+    const key = `${row.id}_${doc.type}`;
+    setDownloadingKey(key);
+    setDownloadNotice(null);
+    try {
+      if (doc.type === 'contrat') {
+        if (doc.url && doc.url.startsWith('http')) {
+          window.open(doc.url, '_blank', 'noopener,noreferrer');
+          triggerCelebration('download');
+          return;
+        }
+        const { generateOfficialContractPdf } = await import('@/lib/contractPdfGenerator');
+        const c = row.raw_contract || {};
+        await generateOfficialContractPdf({
+          contractNumber: row.contract_number,
+          leaseType: c.lease_type === 'professionnel' ? 'professionnel' : 'habitation',
+          usageDestination: c.usage_destination === 'professionnel' ? 'professionnel' : 'habitation',
+          isAgency: Boolean(c.agency_id || c.is_agency),
+          ownerName: row.owner_name,
+          ownerPhone: row.owner_phone,
+          tenantName: row.tenant_name,
+          tenantPhone: row.tenant_phone,
+          tenantEmail: row.tenant_email,
+          propertyTitle: row.property_title,
+          propertyAddress: row.property_address,
+          monthlyRent: Number(c.monthly_rent || c.rent || c.rent_amount || 0),
+          cautionAmount: Number(c.caution_amount || c.caution || c.deposit_amount || 0),
+          chargesAmount: Number(c.charges_amount || c.charges || 0),
+          startDate: c.start_date || row.contract_date,
+          durationMonths: Number(c.duration_months || 12),
+          paymentDueDay: Number(c.payment_due_day || 5),
+          ownerSignature: c.owner_signature || c.owner_signature_url,
+          tenantSignature: c.tenant_signature || c.tenant_signature_url,
+          verificationToken: c.verification_token || c.token || row.contract_number
+        } as any);
+        triggerCelebration('download');
+        return;
+      }
+
+      if (doc.type === 'cni') {
+        if (doc.url) {
+          window.open(doc.url, '_blank', 'noopener,noreferrer');
+          triggerCelebration('download');
+        } else {
+          setDownloadNotice("Aucune pièce d'identité n'a encore été téléversée par ce locataire.");
+        }
+        return;
+      }
+
+      if (doc.type === 'etat_des_lieux') {
+        setSelectedTenantRow(null);
+        if (onOpenContractDetail) {
+          onOpenContractDetail(row.contract_number);
+        }
+      }
+    } catch (err: any) {
+      setDownloadNotice(err?.message || 'Impossible de télécharger ce document pour le moment.');
+    } finally {
+      setDownloadingKey(null);
     }
   };
 
@@ -389,12 +484,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        triggerCelebration('download');
-                        alert(`Téléchargement sécurisé de : ${doc.file_name}`);
-                      }}
-                      className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors"
-                      title="Télécharger"
+                      disabled={downloadingKey === `${selectedTenantRow.id}_${doc.type}`}
+                      onClick={() => handleDownloadDocument(selectedTenantRow, doc)}
+                      className="p-2 rounded-xl bg-slate-200 hover:bg-blue-600 hover:text-white text-slate-700 transition-colors disabled:opacity-50"
+                      title={doc.type === 'etat_des_lieux' ? "Ouvrir l'état des lieux" : 'Télécharger'}
                     >
                       <Download className="w-4 h-4" />
                     </button>
@@ -402,6 +495,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 </div>
               ))}
             </div>
+
+            {downloadNotice && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                {downloadNotice}
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-3 border-t">
               <button

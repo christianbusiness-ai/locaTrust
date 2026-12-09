@@ -60,7 +60,7 @@ interface AdminTicket {
   adminResponse?: string;
 }
 
-const INITIAL_SUPPORT_TICKETS: AdminTicket[] = [];
+
 
 interface SettingsViewProps {
   userRole?: 'proprietaire' | 'agence' | 'locataire' | 'admin';
@@ -335,7 +335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }
       } catch {}
     }
-    return INITIAL_SUPPORT_TICKETS;
+    return [];
   });
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
   const [ticketSubject, setTicketSubject] = useState('');
