@@ -142,9 +142,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // Données brutes réelles pour calculs statistiques 100% dynamiques
   const [rawProfiles, setRawProfiles] = useState<any[]>([]);
+  const [rawProperties, setRawProperties] = useState<any[]>([]);
   const [rawContracts, setRawContracts] = useState<any[]>([]);
   const [rawPayments, setRawPayments] = useState<any[]>([]);
   const [rawCautions, setRawCautions] = useState<any[]>([]);
+  const [contactMessages, setContactMessages] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [propertySearchQuery, setPropertySearchQuery] = useState('');
+  const [moderatingPropertyId, setModeratingPropertyId] = useState<string | null>(null);
 
   // Modals state (Centered modals)
   const [inspectedDoc, setInspectedDoc] = useState<DocumentVerificationRequest | null>(null);
@@ -320,9 +325,54 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       });
 
       setRawProfiles(profiles);
+      setRawProperties(properties);
       setRawContracts(contracts);
       setRawPayments(payments);
       setRawCautions(combinedCautions);
+
+      // 6. Abonnements SaaS réels (MRR & comptes abonnés)
+      let realPaidSubsCount = 0;
+      let realPaidSubsAmount = 0;
+      try {
+        const { data: dbSubs } = await supabase
+          .from('subscriptions')
+          .select('id, status, amount, monthly_price, price')
+          .limit(200);
+        if (Array.isArray(dbSubs)) {
+          const activeSubs = dbSubs.filter(
+            (s: any) => ['actif', 'active', 'paye', 'paid'].includes(String(s.status || '').toLowerCase())
+          );
+          realPaidSubsCount = activeSubs.length;
+          realPaidSubsAmount = activeSubs.reduce(
+            (acc: number, s: any) => acc + (Number(s.amount ?? s.monthly_price ?? s.price ?? 0) || 0),
+            0
+          );
+        }
+      } catch {}
+
+      // 7. Messages du formulaire Contact public
+      try {
+        const { data: dbContacts } = await supabase
+          .from('contact_messages')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(50);
+        if (Array.isArray(dbContacts)) {
+          setContactMessages(dbContacts);
+        }
+      } catch {}
+
+      // 8. Journal d'audit des actions Admin
+      try {
+        const { data: dbAudit } = await supabase
+          .from('admin_audit_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(60);
+        if (Array.isArray(dbAudit)) {
+          setAuditLogs(dbAudit);
+        }
+      } catch {}
 
       // Mappage vers la liste des utilisateurs réels (statut réel lu depuis Supabase)
       const users: AdminUserAccount[] = profiles.map(p => ({
@@ -376,9 +426,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         totalLocataires: totLoc,
         totalAgences: totAg,
         contratsSignes: contracts.length,
-        proprietairesAbonnesPayes: 0,
-        proprietairesNonAbonnes: propValides + propNonValides,
-        montantAbonnementsPayes: 0,
+        proprietairesAbonnesPayes: realPaidSubsCount,
+        proprietairesNonAbonnes: Math.max(0, propValides + propNonValides - realPaidSubsCount),
+        montantAbonnementsPayes: realPaidSubsAmount,
         totalAnnonces: properties.length,
         annoncesProprietaires: properties.filter((pr: any) => !pr.agency_id).length,
         annoncesAgences: properties.filter((pr: any) => !!pr.agency_id).length,
@@ -796,33 +846,150 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     showToast(`⚖️ Litige arbitré et clôturé : ${resolutionVerdict}`);
   };
 
+  // Helper non-bloquant de journalisation des actions Admin en BDD
+  const recordAdminAuditLog = async (
+    action: string,
+    targetType: string,
+    targetId: string,
+    details: string
+  ) => {
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      await supabase.from('admin_audit_logs').insert({
+        admin_id: authData?.user?.id || null,
+        admin_name: authData?.user?.user_metadata?.full_name || 'Administrateur',
+        action,
+        target_type: targetType,
+        target_id: targetId,
+        details
+      });
+    } catch {}
+  };
+
+  // Modération d'une annonce de la marketplace (désactiver / réactiver / supprimer)
+  const handleModerateProperty = async (property: any, action: 'desactiver' | 'reactiver' | 'supprimer') => {
+    if (!property?.id) return;
+    setModeratingPropertyId(property.id);
+    try {
+      const { error: rpcErr } = await supabase.rpc('admin_moderate_property', {
+        p_property_id: property.id,
+        p_action: action
+      });
+
+      if (rpcErr) {
+        // Fallback direct sur public.properties si la RPC n'est pas encore installée
+        const updatePayload: any =
+          action === 'reactiver'
+            ? { status: 'disponible', deleted_at: null, updated_at: new Date().toISOString() }
+            : action === 'supprimer'
+            ? { status: 'desactive', deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+            : { status: 'desactive', updated_at: new Date().toISOString() };
+
+        const { error: directErr } = await supabase
+          .from('properties')
+          .update(updatePayload)
+          .eq('id', property.id);
+
+        if (directErr) {
+          showToast(`Erreur modération : ${directErr.message || rpcErr.message}`, 'error');
+          return;
+        }
+        recordAdminAuditLog(`property_${action}`, 'property', property.id, `${property.title} (${action})`);
+      }
+
+      setRawProperties((prev) =>
+        prev.map((p) => {
+          if (p.id !== property.id) return p;
+          if (action === 'reactiver') return { ...p, status: 'disponible', deleted_at: null };
+          if (action === 'supprimer') return { ...p, status: 'desactive', deleted_at: new Date().toISOString() };
+          return { ...p, status: 'desactive' };
+        })
+      );
+      showToast(
+        action === 'reactiver'
+          ? `✅ Annonce « ${property.title} » réactivée sur la marketplace.`
+          : action === 'supprimer'
+          ? `🗑️ Annonce « ${property.title} » retirée de la marketplace.`
+          : `🚫 Annonce « ${property.title} » désactivée.`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(`Erreur : ${err?.message || 'Action impossible'}`, 'error');
+    } finally {
+      setModeratingPropertyId(null);
+    }
+  };
+
+  // Marquer un message du formulaire Contact public comme traité
+  const handleUpdateContactStatus = async (msgId: string, nextStatus: 'lu' | 'resolu') => {
+    try {
+      const { error } = await supabase
+        .from('contact_messages')
+        .update({ status: nextStatus })
+        .eq('id', msgId);
+      if (error) {
+        showToast(`Erreur mise à jour message : ${error.message}`, 'error');
+        return;
+      }
+      setContactMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: nextStatus } : m)));
+      recordAdminAuditLog('contact_resolved', 'contact_message', msgId, `Message marqué ${nextStatus}`);
+      showToast('✅ Message de contact marqué comme traité.', 'success');
+    } catch (err: any) {
+      showToast(`Erreur : ${err?.message || 'Action impossible'}`, 'error');
+    }
+  };
+
   // =========================================================================
-  // ACTIONS : USER MANAGEMENT
+  // ACTIONS : USER MANAGEMENT (100% SUPABASE RÉEL)
   // =========================================================================
-  const handleAddUserSubmit = (e: React.FormEvent) => {
+  const handleAddUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserForm.name.trim() || !newUserForm.email.trim() || !newUserForm.phone.trim()) {
-      alert('Veuillez remplir tous les champs obligatoires.');
+      showToast('Veuillez remplir tous les champs obligatoires.', 'error');
       return;
     }
 
-    const created: AdminUserAccount = {
-      id: `usr_${Date.now()}`,
-      name: newUserForm.name.trim(),
-      email: newUserForm.email.trim(),
-      phone: newUserForm.phone.trim(),
-      role: newUserForm.role,
-      status: 'actif',
-      verified: newUserForm.verified,
-      registered_at: new Date().toLocaleDateString('fr-FR'),
-      active_contracts: 0
-    };
+    setIsProcessingUserAction(true);
+    try {
+      const tempPassword = `LT-${Math.random().toString(36).slice(2, 8).toUpperCase()}26!`;
+      const accountType = newUserForm.role === 'admin' ? 'proprietaire' : newUserForm.role;
 
-    setUsersList(prev => [created, ...prev]);
-    setIsAddUserModalOpen(false);
-    setNewUserForm({ name: '', email: '', phone: '', role: 'locataire', verified: false });
-    triggerCelebration('success');
-    showToast(`🎉 Utilisateur « ${created.name} » créé avec succès en tant que ${created.role.toUpperCase()} !`);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('register_user_direct', {
+        p_email: newUserForm.email.trim(),
+        p_password: tempPassword,
+        p_full_name: newUserForm.name.trim(),
+        p_account_type: accountType,
+        p_phone: newUserForm.phone.trim(),
+        p_cni_number: ''
+      });
+
+      if (rpcErr || (rpcData && rpcData.success === false)) {
+        showToast(
+          `Création impossible dans Supabase : ${rpcData?.error || rpcErr?.message || 'Email déjà utilisé ou RPC indisponible'}`,
+          'error'
+        );
+        return;
+      }
+
+      recordAdminAuditLog(
+        'user_created_by_admin',
+        'user',
+        rpcData?.user_id || newUserForm.email.trim(),
+        `Création réelle du compte ${newUserForm.name.trim()} (${accountType})`
+      );
+      setIsAddUserModalOpen(false);
+      setNewUserForm({ name: '', email: '', phone: '', role: 'locataire', verified: false });
+      triggerCelebration('success');
+      showToast(
+        `🎉 Compte « ${newUserForm.name.trim()} » créé dans Supabase ! Mot de passe temporaire : ${tempPassword}`,
+        'success'
+      );
+      fetchRealData(true);
+    } catch (err: any) {
+      showToast(`Erreur création compte : ${err?.message || 'Erreur réseau'}`, 'error');
+    } finally {
+      setIsProcessingUserAction(false);
+    }
   };
 
   const [confirmActionModal, setConfirmActionModal] = useState<{
@@ -947,11 +1114,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         'success'
       );
       window.dispatchEvent(new CustomEvent('locatrust:profile_updated', { detail: { id: user.id, status: newStatus } }));
+      recordAdminAuditLog(
+        newStatus === 'suspendu' ? 'user_suspended' : 'user_reactivated',
+        'user',
+        user.id,
+        `${user.name} (${newStatus})`
+      );
       setConfirmActionModal(null);
-      await fetchRealData(true);
+      setIsProcessingUserAction(false);
+      fetchRealData(true);
     } catch (err: any) {
       showToast(`Erreur lors du changement de statut : ${err?.message || 'Erreur inattendue'}`, 'error');
-    } finally {
       setIsProcessingUserAction(false);
     }
   };
@@ -1054,13 +1227,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setDocRequests(prev => prev.filter(d => d.id !== userId));
       setManagedUser(null);
       setConfirmActionModal(null);
+      setIsProcessingUserAction(false);
       showToast('Compte utilisateur supprimé définitivement de la base de données.', 'success');
       window.dispatchEvent(new CustomEvent('locatrust:profile_updated', { detail: { id: userId, deleted: true } }));
       window.dispatchEvent(new CustomEvent('locatrust:applications-updated'));
-      await fetchRealData();
+      fetchRealData(true);
     } catch (err: any) {
       showToast(`Erreur lors de la suppression : ${err?.message || 'Erreur inconnue'}`, 'error');
-    } finally {
       setIsProcessingUserAction(false);
     }
   };
@@ -1338,6 +1511,266 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
 
       </div>
+
+      {/* Barre d'accès rapide : Modération Marketplace, Contact Public & Journal d'Audit */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => onSelectTab('properties_mod')}
+          className={`px-4 py-2.5 rounded-2xl border text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'properties_mod'
+              ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Modération Annonces</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'properties_mod' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {rawProperties.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('contacts')}
+          className={`px-4 py-2.5 rounded-2xl border text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'contacts'
+              ? 'bg-blue-600 text-white border-blue-600 shadow-md'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+          }`}
+        >
+          <Mail className="w-4 h-4" />
+          <span>Messages Contact Public</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'contacts' ? 'bg-white/20 text-white' : contactMessages.some((m) => m.status === 'nouveau') ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>
+            {contactMessages.filter((m) => m.status === 'nouveau').length} nouveau(x)
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('audit')}
+          className={`px-4 py-2.5 rounded-2xl border text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'audit'
+              ? 'bg-purple-700 text-white border-purple-700 shadow-md'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Journal d'Audit Admin</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'audit' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {auditLogs.length}
+          </span>
+        </button>
+      </div>
+
+      {/* SECTION A : MODÉRATION DES ANNONCES MARKETPLACE */}
+      {activeTab === 'properties_mod' && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">Modération des Annonces Marketplace</h2>
+              <p className="text-xs text-slate-500">
+                Contrôlez, désactivez ou retirez toute annonce non conforme publiée sur LocaTrust.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+              <input
+                type="text"
+                value={propertySearchQuery}
+                onChange={(e) => setPropertySearchQuery(e.target.value)}
+                placeholder="Rechercher titre, ville, commune..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+          </div>
+
+          {rawProperties.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-100">
+              Aucune annonce enregistrée dans Supabase pour le moment.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {rawProperties
+                .filter((p) => {
+                  if (!propertySearchQuery.trim()) return true;
+                  const q = propertySearchQuery.toLowerCase();
+                  return (
+                    String(p.title || '').toLowerCase().includes(q) ||
+                    String(p.city || '').toLowerCase().includes(q) ||
+                    String(p.commune || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((prop) => {
+                  const isDisabled = prop.status === 'desactive' || Boolean(prop.deleted_at);
+                  const isRented = prop.status === 'loue';
+                  const thumb = Array.isArray(prop.photos) && prop.photos[0] ? prop.photos[0] : null;
+                  const ownerProf = rawProfiles.find((pr) => pr.id === prop.owner_id || pr.id === prop.agency_id);
+
+                  return (
+                    <div key={prop.id} className="rounded-2xl border border-slate-200 overflow-hidden bg-white flex flex-col justify-between shadow-xs">
+                      <div>
+                        <div className="h-36 bg-slate-100 relative overflow-hidden">
+                          {thumb ? (
+                            <img src={thumb} alt={prop.title} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-slate-300">
+                              <Building2 className="w-8 h-8" />
+                            </div>
+                          )}
+                          <span
+                            className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                              isDisabled
+                                ? 'bg-rose-600 text-white'
+                                : isRented
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-emerald-600 text-white'
+                            }`}
+                          >
+                            {isDisabled ? 'Désactivée' : isRented ? 'Louée' : 'Disponible'}
+                          </span>
+                        </div>
+                        <div className="p-4 space-y-1.5">
+                          <h4 className="font-extrabold text-sm text-slate-900 line-clamp-1">{prop.title}</h4>
+                          <p className="text-xs font-black text-blue-700">{formatFCFA(Number(prop.rent || 0))} / mois</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {[prop.commune, prop.city].filter(Boolean).join(', ')} • {ownerProf?.full_name || 'Bailleur'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                        {isDisabled ? (
+                          <button
+                            type="button"
+                            disabled={moderatingPropertyId === prop.id}
+                            onClick={() => handleModerateProperty(prop, 'reactiver')}
+                            className="flex-1 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors disabled:opacity-50"
+                          >
+                            Réactiver
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={moderatingPropertyId === prop.id || isRented}
+                            onClick={() => handleModerateProperty(prop, 'desactiver')}
+                            className="flex-1 py-1.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold transition-colors disabled:opacity-40"
+                            title={isRented ? 'Bien loué (contrat actif)' : 'Désactiver de la marketplace'}
+                          >
+                            Désactiver
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={moderatingPropertyId === prop.id || isRented}
+                          onClick={() => handleModerateProperty(prop, 'supprimer')}
+                          className="py-1.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-[11px] font-extrabold transition-colors disabled:opacity-40"
+                          title={isRented ? 'Impossible : bien loué' : 'Retirer définitivement'}
+                        >
+                          Retirer
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SECTION B : BOÎTE DE RÉCEPTION CONTACT PUBLIC (contact_messages) */}
+      {activeTab === 'contacts' && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 animate-fadeIn">
+          <div>
+            <h2 className="text-lg font-black text-slate-900">Messages du Formulaire Contact Public</h2>
+            <p className="text-xs text-slate-500">
+              Demandes envoyées par les visiteurs depuis la page /a-propos#contact et enregistrées dans Supabase.
+            </p>
+          </div>
+          {contactMessages.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-100">
+              Aucun message public reçu pour le moment.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {contactMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${
+                    msg.status === 'nouveau' ? 'bg-blue-50/50 border-blue-200' : 'bg-slate-50/60 border-slate-200'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-sm text-slate-900">{msg.full_name}</span>
+                      <span className="text-xs font-mono text-blue-700">{msg.contact_channel}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          msg.status === 'resolu'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {msg.status === 'resolu' ? 'Traité' : 'Nouveau'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{msg.message}</p>
+                    <p className="text-[10px] text-slate-400">
+                      Reçu le {new Date(msg.created_at).toLocaleString('fr-FR')}
+                    </p>
+                  </div>
+                  {msg.status !== 'resolu' && (
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateContactStatus(msg.id, 'resolu')}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0 transition-colors cursor-pointer"
+                    >
+                      Marquer traité
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SECTION C : JOURNAL D'AUDIT ADMIN (TRAÇABILITÉ) */}
+      {activeTab === 'audit' && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 animate-fadeIn">
+          <div>
+            <h2 className="text-lg font-black text-slate-900">Journal d'Audit & Traçabilité Admin</h2>
+            <p className="text-xs text-slate-500">
+              Historique horodaté des actions sensibles enregistrées dans Supabase (`admin_audit_logs`).
+            </p>
+          </div>
+          {auditLogs.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-100">
+              Aucune action enregistrée dans le journal d'audit pour le moment.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+              {auditLogs.map((log) => (
+                <div key={log.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-slate-50">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[10px] font-black uppercase">
+                        {log.action}
+                      </span>
+                      <span className="text-xs font-extrabold text-slate-900">{log.details || log.target_type}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Par <strong>{log.admin_name || 'Administrateur'}</strong> • Cible : {log.target_type} ({log.target_id || '-'})
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                    {new Date(log.created_at).toLocaleString('fr-FR')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* SECTION 1: SUPERVISION GLOBALE & TABLEAU DE BORD EXHAUSTIF DEMANDÉ        */}
