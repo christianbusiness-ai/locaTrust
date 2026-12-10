@@ -825,6 +825,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     showToast(`🎉 Utilisateur « ${created.name} » créé avec succès en tant que ${created.role.toUpperCase()} !`);
   };
 
+  const [confirmActionModal, setConfirmActionModal] = useState<{
+    type: 'delete' | 'suspend' | 'reactivate';
+    user: AdminUserAccount;
+  } | null>(null);
+  const [isProcessingUserAction, setIsProcessingUserAction] = useState(false);
+
   const checkUserHasActiveContract = async (userId: string): Promise<boolean> => {
     const localHasActive = rawContracts.some(
       (c: any) =>
@@ -866,11 +872,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       }
     }
 
-    const confirmMsg =
-      newStatus === 'suspendu'
-        ? `Voulez-vous suspendre le compte de ${user.name} ? Il ne pourra plus accéder à son espace tant qu'il ne sera pas réactivé.`
-        : `Voulez-vous réactiver le compte de ${user.name} ?`;
-    if (!confirm(confirmMsg)) return;
+    setConfirmActionModal({
+      type: newStatus === 'suspendu' ? 'suspend' : 'reactivate',
+      user
+    });
+  };
+
+  const executeToggleUserStatus = async (user: AdminUserAccount) => {
+    const newStatus: 'actif' | 'suspendu' = user.status === 'actif' ? 'suspendu' : 'actif';
+    setIsProcessingUserAction(true);
 
     try {
       let persisted = false;
@@ -937,14 +947,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         'success'
       );
       window.dispatchEvent(new CustomEvent('locatrust:profile_updated', { detail: { id: user.id, status: newStatus } }));
+      setConfirmActionModal(null);
       await fetchRealData(true);
     } catch (err: any) {
       showToast(`Erreur lors du changement de statut : ${err?.message || 'Erreur inattendue'}`, 'error');
+    } finally {
+      setIsProcessingUserAction(false);
     }
   };
 
   const handleDeleteUser = async (userId: string) => {
-    const targetUser = usersList.find((u) => u.id === userId);
+    const targetUser = usersList.find((u) => u.id === userId) || managedUser;
     if (targetUser?.role === 'admin') {
       showToast('Impossible de supprimer un compte administrateur.', 'error');
       return;
@@ -960,7 +973,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       return;
     }
 
-    if (!confirm('Êtes-vous sûr de vouloir supprimer définitivement cet utilisateur de la base de données ?')) return;
+    setConfirmActionModal({
+      type: 'delete',
+      user: targetUser || {
+        id: userId,
+        name: 'Utilisateur',
+        email: '',
+        phone: '',
+        role: 'locataire',
+        status: 'actif',
+        verified: false,
+        registered_at: '',
+        active_contracts: 0
+      }
+    });
+  };
+
+  const executeDeleteUser = async (userId: string) => {
+    setIsProcessingUserAction(true);
     try {
       let deletedInDb = false;
       let lastErrorMsg = '';
@@ -1023,12 +1053,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setUsersList(prev => prev.filter(u => u.id !== userId));
       setDocRequests(prev => prev.filter(d => d.id !== userId));
       setManagedUser(null);
+      setConfirmActionModal(null);
       showToast('Compte utilisateur supprimé définitivement de la base de données.', 'success');
       window.dispatchEvent(new CustomEvent('locatrust:profile_updated', { detail: { id: userId, deleted: true } }));
       window.dispatchEvent(new CustomEvent('locatrust:applications-updated'));
       await fetchRealData();
     } catch (err: any) {
       showToast(`Erreur lors de la suppression : ${err?.message || 'Erreur inconnue'}`, 'error');
+    } finally {
+      setIsProcessingUserAction(false);
     }
   };
 
@@ -2818,6 +2851,142 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE MODERNE DE CONFIRMATION (SUPPRESSION / SUSPENSION / RÉACTIVATION) */}
+      {confirmActionModal && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isProcessingUserAction) {
+              setConfirmActionModal(null);
+            }
+          }}
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden border border-slate-200/90 shadow-2xl animate-scaleUp">
+            {/* Bandeau supérieur coloré */}
+            <div
+              className={`px-6 pt-6 pb-5 flex flex-col items-center text-center ${
+                confirmActionModal.type === 'delete'
+                  ? 'bg-gradient-to-b from-rose-50 to-white'
+                  : confirmActionModal.type === 'suspend'
+                  ? 'bg-gradient-to-b from-amber-50 to-white'
+                  : 'bg-gradient-to-b from-emerald-50 to-white'
+              }`}
+            >
+              <div
+                className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-md ${
+                  confirmActionModal.type === 'delete'
+                    ? 'bg-rose-600 text-white shadow-rose-600/25'
+                    : confirmActionModal.type === 'suspend'
+                    ? 'bg-amber-500 text-white shadow-amber-500/25'
+                    : 'bg-emerald-600 text-white shadow-emerald-600/25'
+                }`}
+              >
+                {confirmActionModal.type === 'delete' ? (
+                  <AlertTriangle className="w-7 h-7" />
+                ) : confirmActionModal.type === 'suspend' ? (
+                  <Ban className="w-7 h-7" />
+                ) : (
+                  <CheckCircle2 className="w-7 h-7" />
+                )}
+              </div>
+
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider mb-2 ${
+                  confirmActionModal.type === 'delete'
+                    ? 'bg-rose-100 text-rose-700'
+                    : confirmActionModal.type === 'suspend'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                {confirmActionModal.type === 'delete'
+                  ? 'Action irréversible'
+                  : confirmActionModal.type === 'suspend'
+                  ? 'Suspension de compte'
+                  : 'Réactivation de compte'}
+              </span>
+
+              <h3 className="text-lg font-black text-slate-900 tracking-tight">
+                {confirmActionModal.type === 'delete'
+                  ? 'Supprimer définitivement ce compte ?'
+                  : confirmActionModal.type === 'suspend'
+                  ? 'Suspendre ce compte utilisateur ?'
+                  : 'Réactiver ce compte utilisateur ?'}
+              </h3>
+
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed max-w-sm">
+                {confirmActionModal.type === 'delete'
+                  ? 'Le profil et les accès de cet utilisateur seront définitivement supprimés de la base de données Supabase.'
+                  : confirmActionModal.type === 'suspend'
+                  ? "L'accès à l'espace LocaTrust de cet utilisateur sera immédiatement bloqué jusqu'à réactivation."
+                  : "L'utilisateur pourra de nouveau accéder normalement à son espace LocaTrust."}
+              </p>
+            </div>
+
+            {/* Carte récapitulative du compte ciblé */}
+            <div className="px-6 pb-5">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-slate-900 truncate">
+                    {confirmActionModal.user.name}
+                  </p>
+                  {confirmActionModal.user.email && (
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {confirmActionModal.user.email}
+                    </p>
+                  )}
+                </div>
+                <span className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[10px] font-black uppercase text-slate-700 shrink-0">
+                  {confirmActionModal.user.role}
+                </span>
+              </div>
+            </div>
+
+            {/* Boutons d'action modernes */}
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isProcessingUserAction}
+                onClick={() => setConfirmActionModal(null)}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-extrabold transition-all disabled:opacity-50 cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingUserAction}
+                onClick={() => {
+                  if (confirmActionModal.type === 'delete') {
+                    executeDeleteUser(confirmActionModal.user.id);
+                  } else {
+                    executeToggleUserStatus(confirmActionModal.user);
+                  }
+                }}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-lg transition-all active:scale-95 disabled:opacity-60 cursor-pointer flex items-center gap-2 ${
+                  confirmActionModal.type === 'delete'
+                    ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/25'
+                    : confirmActionModal.type === 'suspend'
+                    ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/25'
+                    : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25'
+                }`}
+              >
+                <span>
+                  {isProcessingUserAction
+                    ? 'Traitement...'
+                    : confirmActionModal.type === 'delete'
+                    ? 'Oui, supprimer'
+                    : confirmActionModal.type === 'suspend'
+                    ? 'Oui, suspendre'
+                    : 'Oui, réactiver'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
