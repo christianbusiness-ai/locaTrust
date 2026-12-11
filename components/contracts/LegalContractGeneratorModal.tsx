@@ -566,9 +566,11 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
   // Voice Input (Saisie Vocale / Microphone Continue, Isolée par Zone et Réactive)
   const [listeningField, setListeningField] = useState<'owner' | 'tenant' | 'property' | null>(null);
   const [interimTranscript, setInterimTranscript] = useState<string>('');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = React.useRef<any>(null);
   const activeVoiceFieldRef = React.useRef<'owner' | 'tenant' | 'property' | null>(null);
   const pendingInterimRef = React.useRef<string>('');
+  const voiceSessionIdRef = React.useRef<number>(0);
 
   // Reorganization & Legal Reformulation State (Loi 2019-576 & OHADA)
   const [reorganizationReport, setReorganizationReport] = useState<ReorganizationResult | null>(null);
@@ -628,26 +630,35 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
   );
 
   const stopActiveVoiceInput = React.useCallback(() => {
+    // Invalider immédiatement toute session vocale en cours pour empêcher tout onresult/onend tardif (zéro fuite ou doublon)
+    voiceSessionIdRef.current += 1;
+
     // 1. Commiter immédiatement le texte en cours s'il n'avait pas encore reçu isFinal
-    if (activeVoiceFieldRef.current && pendingInterimRef.current.trim()) {
-      commitTextToField(activeVoiceFieldRef.current, pendingInterimRef.current.trim());
+    const fieldToCommit = activeVoiceFieldRef.current;
+    const interimToCommit = pendingInterimRef.current.trim();
+    activeVoiceFieldRef.current = null;
+    pendingInterimRef.current = '';
+
+    if (fieldToCommit && interimToCommit) {
+      commitTextToField(fieldToCommit, interimToCommit);
     }
 
     if (recognitionRef.current) {
+      const oldRecognition = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        if (typeof recognitionRef.current.stop === 'function') {
-          recognitionRef.current.stop();
-        } else if (typeof recognitionRef.current.abort === 'function') {
-          recognitionRef.current.abort();
+        oldRecognition.onstart = null;
+        oldRecognition.onresult = null;
+        oldRecognition.onerror = null;
+        oldRecognition.onend = null;
+        if (typeof oldRecognition.stop === 'function') {
+          oldRecognition.stop();
         }
       } catch (e) {
         // ignore
       }
-      recognitionRef.current = null;
     }
 
-    activeVoiceFieldRef.current = null;
-    pendingInterimRef.current = '';
     setListeningField(null);
     setInterimTranscript('');
   }, [commitTextToField]);
@@ -660,6 +671,7 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
 
   const handleToggleVoiceInput = (field: 'owner' | 'tenant' | 'property') => {
     if (typeof window === 'undefined') return;
+    setVoiceError(null);
 
     // Si on clique sur le même champ déjà en écoute : arrêt et validation
     if (listeningField === field) {
@@ -667,25 +679,20 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
       return;
     }
 
-    // Arrêt de toute reconnaissance active préalable
+    // Arrêt propre et isolation complète de toute reconnaissance active préalable
     stopActiveVoiceInput();
 
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      // Fallback convivial si le navigateur ne supporte pas l'API SpeechRecognition
-      const fallbackPrompt = window.prompt(
-        "🎙️ Entrez la phrase dictée pour cette section (votre navigateur n'a pas accès direct à l'API vocale) :"
-      );
-      if (fallbackPrompt && fallbackPrompt.trim()) {
-        commitTextToField(field, fallbackPrompt.trim());
-      }
+      setVoiceError("La dictée vocale n'est pas prise en charge par ce navigateur. Utilisez Chrome ou Edge, ou saisissez directement au clavier.");
       return;
     }
 
     try {
       const recognition = new SpeechRecognition();
+      const sessionId = ++voiceSessionIdRef.current;
       recognitionRef.current = recognition;
       activeVoiceFieldRef.current = field;
       pendingInterimRef.current = '';
@@ -696,11 +703,13 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
+        if (voiceSessionIdRef.current !== sessionId || recognitionRef.current !== recognition) return;
         setListeningField(field);
         setInterimTranscript('');
       };
 
       recognition.onresult = (event: any) => {
+        if (voiceSessionIdRef.current !== sessionId || recognitionRef.current !== recognition) return;
         let interim = '';
         let finalChunk = '';
 
@@ -727,31 +736,39 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
       };
 
       recognition.onerror = (event: any) => {
+        if (voiceSessionIdRef.current !== sessionId || recognitionRef.current !== recognition) return;
         if (event.error === 'aborted' || event.error === 'no-speech') {
           return;
         }
         console.warn('Speech recognition warning:', event.error);
-        if (event.error === 'not-allowed') {
-          alert("L'accès au microphone a été refusé. Veuillez autoriser l'accès au micro dans votre navigateur.");
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setVoiceError("L'accès au microphone a été refusé. Autorisez le micro dans la barre d'adresse de votre navigateur puis réessayez.");
+        } else if (event.error === 'audio-capture') {
+          setVoiceError("Aucun microphone disponible sur cet appareil.");
+        } else {
+          setVoiceError("La dictée vocale a été interrompue. Cliquez de nouveau sur le micro pour reprendre.");
         }
         stopActiveVoiceInput();
       };
 
       recognition.onend = () => {
-        // En cas d'arrêt automatique, commiter le reliquat s'il existe
-        if (activeVoiceFieldRef.current && pendingInterimRef.current.trim()) {
-          commitTextToField(activeVoiceFieldRef.current, pendingInterimRef.current.trim());
-        }
+        // Ignorer strictement tout onend provenant d'une ancienne session déjà fermée ou remplacée
+        if (voiceSessionIdRef.current !== sessionId || recognitionRef.current !== recognition) return;
+        const remainingInterim = pendingInterimRef.current.trim();
         activeVoiceFieldRef.current = null;
         pendingInterimRef.current = '';
+        recognitionRef.current = null;
+        if (remainingInterim) {
+          commitTextToField(field, remainingInterim);
+        }
         setListeningField(null);
         setInterimTranscript('');
-        recognitionRef.current = null;
       };
 
       recognition.start();
     } catch (err) {
       console.error('Speech recognition error:', err);
+      setVoiceError("Impossible de démarrer le microphone pour cette zone.");
       stopActiveVoiceInput();
     }
   };
@@ -2275,6 +2292,23 @@ export const LegalContractGeneratorModal: React.FC<LegalContractGeneratorModalPr
                   Saisie libre au clavier ou dictée vocale par microphone
                 </span>
               </div>
+
+              {voiceError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{voiceError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceError(null)}
+                    className="p-1 rounded-lg hover:bg-rose-100 text-rose-600 shrink-0"
+                    aria-label="Fermer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Owner Conditions */}
               <div>
