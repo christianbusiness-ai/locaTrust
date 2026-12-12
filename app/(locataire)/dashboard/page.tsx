@@ -29,6 +29,7 @@ import { ShieldCheck, ArrowRight } from 'lucide-react';
 import { initAccentTheme } from '@/lib/themeHelper';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
+import { PushOptInBanner } from '@/components/common/PushOptInBanner';
 import {
   getPendingPropertyIntent,
   clearPendingPropertyIntent,
@@ -232,6 +233,8 @@ export default function TenantDashboardPage({
               )}
             </div>
           )}
+
+          <PushOptInBanner />
 
           {/* BANNIÈRE D'ALERTE MAINTENANCE (uniquement en dehors de l'onglet maintenance) */}
           {activeTab !== 'maintenance' && (

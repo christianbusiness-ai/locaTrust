@@ -39,6 +39,7 @@ import {
 } from '@/lib/reports/accountingHistoryStore';
 import { ACCENT_THEMES, applyAccentTheme, getActiveThemeStorageKey } from '@/lib/themeHelper';
 import { AccountingYearCompactControl } from './AccountingYearCompactControl';
+import { PushNotificationPreferencesCard } from '@/components/common/PushNotificationPreferencesCard';
 import { sendChatMessage } from '@/lib/messagingStore';
 import { broadcastLiveEvent } from '@/lib/supabaseRealtime';
 import { triggerCelebration } from '@/lib/celebration';
@@ -1393,110 +1394,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex flex-col gap-5 text-xs animate-fadeIn">
               <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">Gestion des Alertes & Notifications</h3>
-                  <p className="text-slate-500">Choisissez les événements déclenchant une notification immédiate</p>
-                </div>
-                {notifSavedMsg && (
-                  <span className="px-3 py-1 bg-emerald-100 text-emerald-800 font-extrabold rounded-lg text-xs animate-fadeIn">
-                    {notifSavedMsg}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                <label className="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div>
-                    <span className="font-extrabold text-slate-900 block">Notifications de paiement de loyer</span>
-                    <span className="text-slate-500">Alerte dès qu'un locataire signale ou effectue un versement</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifPayments}
-                    onChange={(e) => {
-                      setNotifPayments(e.target.checked);
-                      localStorage.setItem('locatrust_notif_payments', String(e.target.checked));
-                    }}
-                    className="w-5 h-5 text-blue-600 rounded-lg cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div>
-                    <span className="font-extrabold text-slate-900 block">Nouveaux messages & messagerie</span>
-                    <span className="text-slate-500">Notification en temps réel lors de la réception d'un message locataire</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifMessages}
-                    onChange={(e) => {
-                      setNotifMessages(e.target.checked);
-                      localStorage.setItem('locatrust_notif_messages', String(e.target.checked));
-                    }}
-                    className="w-5 h-5 text-blue-600 rounded-lg cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div>
-                    <span className="font-extrabold text-slate-900 block">Demandes de visite & candidatures</span>
-                    <span className="text-slate-500">Avertissement lors de la soumission d'une nouvelle demande</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifEmail}
-                    onChange={(e) => {
-                      setNotifEmail(e.target.checked);
-                      localStorage.setItem('locatrust_notif_email', String(e.target.checked));
-                    }}
-                    className="w-5 h-5 text-blue-600 rounded-lg cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div>
-                    <span className="font-extrabold text-slate-900 block">Tickets d'incidents & maintenance</span>
-                    <span className="text-slate-500">Signalements urgents sur vos biens immobiliers</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifMaintenance}
-                    onChange={(e) => {
-                      setNotifMaintenance(e.target.checked);
-                      localStorage.setItem('locatrust_notif_maintenance', String(e.target.checked));
-                    }}
-                    className="w-5 h-5 text-blue-600 rounded-lg cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div>
-                    <span className="font-extrabold text-slate-900 block">Signatures & échéances des contrats</span>
-                    <span className="text-slate-500">Rappels 60 jours avant fin de bail et alertes de signature</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifContracts}
-                    onChange={(e) => {
-                      setNotifContracts(e.target.checked);
-                      localStorage.setItem('locatrust_notif_contracts', String(e.target.checked));
-                    }}
-                    className="w-5 h-5 text-blue-600 rounded-lg cursor-pointer"
-                  />
-                </label>
-
-                <div className="pt-2 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotifSavedMsg('Préférences de notifications enregistrées avec succès !');
-                      setTimeout(() => setNotifSavedMsg(null), 3500);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm transition-all"
-                  >
-                    Enregistrer les préférences
-                  </button>
+                  <h3 className="text-sm font-black text-slate-900">Gestion des Alertes & Notifications Push</h3>
+                  <p className="text-slate-500">
+                    Activez les notifications Push OneSignal et choisissez les catégories d&apos;alertes synchronisées sur tous vos appareils.
+                  </p>
                 </div>
               </div>
+
+              <PushNotificationPreferencesCard userRole={userRole} />
             </div>
           )}
 

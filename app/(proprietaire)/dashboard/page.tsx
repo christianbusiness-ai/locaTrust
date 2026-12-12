@@ -25,6 +25,7 @@ import { ReportsStatsView } from '@/components/dashboard/ReportsStatsView';
 import { AccountingExportView } from '@/components/dashboard/AccountingExportView';
 import { SettingsView } from '@/components/dashboard/SettingsView';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
+import { PushOptInBanner } from '@/components/common/PushOptInBanner';
 import { ContractListView } from '@/components/contracts/ContractListView';
 import { ContractDetailView } from '@/components/contracts/ContractDetailView';
 import { LocataireSupportView } from '@/components/locataire/LocataireSupportView';
@@ -255,6 +256,8 @@ export default function ProprietaireDashboardPage({
               )}
             </div>
           )}
+
+          <PushOptInBanner />
 
           {/* Bannière d'alerte haute visibilité pour les signalements de maintenance (hors onglet maintenance) */}
           {activeTab !== 'maintenance' && (

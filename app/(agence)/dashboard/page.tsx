@@ -32,6 +32,7 @@ import { ReportsStatsView } from '@/components/dashboard/ReportsStatsView';
 import { AccountingExportView } from '@/components/dashboard/AccountingExportView';
 import { SettingsView } from '@/components/dashboard/SettingsView';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
+import { PushOptInBanner } from '@/components/common/PushOptInBanner';
 import { PaymentAccountsView } from '@/components/dashboard/PaymentAccountsView';
 import { DocumentsView } from '@/components/dashboard/DocumentsView';
 import { ReceiptsQuittancesView } from '@/components/dashboard/ReceiptsQuittancesView';
@@ -99,7 +100,14 @@ export default function AgencyDashboardPage({
     };
   }, [user?.id, user?.email, profile?.full_name, profile?.avatar_url, profile?.phone, profile?.verification_status]);
 
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      if (tab) return tab;
+    }
+    return 'overview';
+  });
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
 
   // Modals
@@ -230,6 +238,8 @@ export default function AgencyDashboardPage({
               }}
             />
           )}
+
+          <PushOptInBanner />
 
           {/* TAB 1: Dashboard Overview (Identique au Propriétaire pour fonctionnement 100% unifié) */}
           {activeTab === 'overview' && !selectedContractId && (

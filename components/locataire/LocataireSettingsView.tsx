@@ -16,6 +16,7 @@ import {
   Save,
   MessageSquare
 } from 'lucide-react';
+import { PushNotificationPreferencesCard } from '@/components/common/PushNotificationPreferencesCard';
 
 export const LocataireSettingsView: React.FC = () => {
   const [notificationSettings, setNotificationSettings] = useState({
@@ -92,6 +93,17 @@ export const LocataireSettingsView: React.FC = () => {
           <span>Vos préférences ont été enregistrées avec succès.</span>
         </div>
       )}
+
+      {/* 1.5 Notifications Push OneSignal (Synchronisées Supabase) */}
+      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col gap-4">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+          <Bell className="w-4 h-4 text-blue-600" />
+          <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
+            Notifications Push (Téléphone & Ordinateur)
+          </h3>
+        </div>
+        <PushNotificationPreferencesCard userRole="locataire" />
+      </div>
 
       {/* 2. Notifications & Alertes WhatsApp / SMS */}
       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col gap-5">

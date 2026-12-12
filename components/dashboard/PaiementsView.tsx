@@ -34,6 +34,7 @@ import { formatFCFA, sanitizeNumericInput, formatPeriodCovered } from '@/lib/uti
 import confetti from 'canvas-confetti';
 import { LOCATRUST_QR_CODE_DATA_URL } from '@/lib/qrCodeData';
 import { broadcastLiveEvent } from '@/lib/supabaseRealtime';
+import { triggerOneSignalPush } from '@/lib/oneSignalService';
 import { RentPayment } from '@/types/database.types';
 import { useAuth } from '@/src/context/AuthContext';
 import { supabase } from '@/src/lib/supabase';
@@ -1664,6 +1665,33 @@ export const PaiementsView: React.FC<PaiementsViewProps> = ({
             }
           });
         } catch { }
+
+        // Notifications Push OneSignal : Locataire (paiement validé + reçu disponible) + Bailleur/Agence (confirmation reçu généré)
+        const receiptUrl = `https://locatrust.site/dashboard?tab=receipts&ref=${encodeURIComponent(receiptNum)}`;
+        triggerOneSignalPush({
+          idempotencyKey: `receipt_tenant:${receiptNum}`,
+          eventType: 'RECEIPT_GENERATED_TENANT',
+          category: 'recu',
+          recipientUserId: tenantId,
+          actorUserId: ownerId,
+          title: 'Votre paiement est confirmé',
+          body: `Votre paiement de loyer (${formatFCFA(pmt.amount)}) a été validé. Votre reçu N° ${receiptNum} est maintenant disponible.`,
+          targetUrl: receiptUrl,
+          metadata: { paymentId: pmt.id, receiptNumber: receiptNum },
+        }).catch(() => {});
+
+        triggerOneSignalPush({
+          idempotencyKey: `receipt_owner:${receiptNum}`,
+          eventType: 'RECEIPT_GENERATED_OWNER',
+          category: 'recu',
+          recipientUserId: ownerId,
+          actorUserId: ownerId,
+          allowSelfConfirmation: true,
+          title: 'Quittance de loyer générée',
+          body: `Le reçu N° ${receiptNum} (${formatFCFA(pmt.amount)}) a été généré et transmis à ${tenantName}.`,
+          targetUrl: receiptUrl,
+          metadata: { paymentId: pmt.id, receiptNumber: receiptNum },
+        }).catch(() => {});
       }
 
       // 3. Diffuser l'événement en temps réel

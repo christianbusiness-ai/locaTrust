@@ -30,6 +30,7 @@ import {
 } from '@/lib/quotaEngine';
 import { useAuth } from '@/src/context/AuthContext';
 import { SasPayService } from '@/src/lib/saspayService';
+import { triggerOneSignalPush } from '@/lib/oneSignalService';
 import confetti from 'canvas-confetti';
 
 interface SubscriptionInvoice {
@@ -135,6 +136,18 @@ export const AbonnementView: React.FC = () => {
           setSubscriptionStatus('actif');
           fetchSubscriptions();
           setPaymentSuccessMsg(`Paiement de ${formatFCFA(amount)} validé avec succès par la passerelle SasPay ! Votre abonnement est actif.`);
+          triggerOneSignalPush({
+            idempotencyKey: `sub_renew:${user.id}:${new Date().toISOString().slice(0, 10)}:${amount}`,
+            eventType: 'SUBSCRIPTION_RENEWED',
+            category: 'abonnement',
+            recipientUserId: user.id,
+            actorUserId: user.id,
+            allowSelfConfirmation: true,
+            title: 'Abonnement LocaTrust renouvelé',
+            body: `Votre forfait ${plan} (${formatFCFA(amount)}) a été activé avec succès.`,
+            targetTab: 'subscription',
+            metadata: { plan, amount },
+          }).catch(() => {});
           confetti({
             particleCount: 80,
             spread: 70,

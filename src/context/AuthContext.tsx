@@ -14,6 +14,7 @@ import {
   isLoggingOutInProgress
 } from '@/src/lib/sessionSecurity';
 import { clearPendingPropertyIntent } from '@/src/lib/uiPreferences';
+import { identifyOneSignalUser } from '@/lib/oneSignalService';
 
 export interface UserProfile {
   id: string;
@@ -140,6 +141,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  // Association automatique du compte Supabase avec OneSignal External ID (multi-appareils)
+  useEffect(() => {
+    if (!user?.id || !profile?.id || isLoggingOutInProgress()) return;
+    identifyOneSignalUser(user.id, {
+      role: profile.role,
+      accountType: profile.account_type,
+    }).catch(() => {});
+  }, [user?.id, profile?.id, profile?.role, profile?.account_type]);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     if (!userId || isLoggingOutInProgress()) return null;

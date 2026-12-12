@@ -83,6 +83,7 @@ import {
 import { confirmCautionReceipt, sendCautionReceiptToTenant, signCautionReceipt, getStoredDeposits } from '@/lib/cautionsStore';
 import { supabase } from '@/src/lib/supabase';
 import { broadcastLiveEvent } from '@/lib/supabaseRealtime';
+import { updateActiveChatPresence } from '@/lib/oneSignalService';
 import { generateOfficialContractPdf } from '@/lib/contractPdfGenerator';
 import { generateRestitutionReceiptPDF } from '@/lib/payments/restitutionReceiptPdfGenerator';
 import { useAuth } from '@/src/context/AuthContext';
@@ -498,6 +499,29 @@ export const MessagerieView: React.FC<MessagerieViewProps> = ({ userRole = 'prop
   const prevContactIdRef = useRef<string>(selectedContactId);
   const prevMessagesCountRef = useRef<number>(0);
   const activeContactRef = useRef<ChatContact | null>(null);
+
+  // Synchroniser la présence dans la conversation active (évite les Push inutiles quand le destinataire lit déjà le chat)
+  useEffect(() => {
+    if (!currentUserId || !selectedContactId || !isValidUuid(currentUserId) || !isValidUuid(selectedContactId)) {
+      return;
+    }
+    const convKey = [currentUserId, selectedContactId].sort().join('_');
+    const syncPresence = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        updateActiveChatPresence(convKey);
+      } else {
+        updateActiveChatPresence(null);
+      }
+    };
+    syncPresence();
+    const heartbeat = window.setInterval(syncPresence, 25000);
+    document.addEventListener('visibilitychange', syncPresence);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', syncPresence);
+      updateActiveChatPresence(null);
+    };
+  }, [currentUserId, selectedContactId]);
 
   // Load stored messages strictly scoped to currentUserId
   const refreshMessages = () => {

@@ -3,6 +3,7 @@
 import { generateOfficialReceiptPDF, OfficialReceiptData } from '@/lib/payments/officialReceiptPdfGenerator';
 import { triggerCelebration } from '@/lib/celebration';
 import { supabase } from '@/src/lib/supabase';
+import { triggerOneSignalPush } from '@/lib/oneSignalService';
 import { broadcastLiveEvent } from '@/lib/supabaseRealtime';
 import { getDefaultRealisticAvatar } from '@/lib/avatarHelper';
 import { formatFCFA } from '@/lib/utils';
@@ -1229,6 +1230,30 @@ export function sendChatMessage(
   // Synchronisation BDD & Realtime (sauf si gérée par sendRealChatMessage pour éviter tout double appel)
   if (!options?.skipSync) {
     syncMessageToSupabase(newMsg, senderId, receiverId, text, options?.propertyId);
+  }
+
+  // Notification Push OneSignal vers le destinataire (jamais l'expéditeur, supprimée si le destinataire lit déjà cette conversation)
+  if (isValidUuid(senderId) && isValidUuid(receiverId) && senderId !== receiverId) {
+    const convKey = [senderId, receiverId].sort().join('_');
+    const preview =
+      text && text.trim()
+        ? text.trim().slice(0, 140)
+        : options?.attachment
+        ? 'Pièce jointe reçue dans la messagerie LocaTrust.'
+        : 'Nouveau message reçu sur LocaTrust.';
+    triggerOneSignalPush({
+      idempotencyKey: `msg:${msgId}`,
+      eventType: 'NEW_CHAT_MESSAGE',
+      category: 'message',
+      recipientUserId: receiverId,
+      actorUserId: senderId,
+      title: 'Nouveau message sur LocaTrust',
+      body: preview,
+      targetTab: 'messages',
+      conversationKey: convKey,
+      propertyId: options?.propertyId,
+      metadata: { messageId: msgId, conversationKey: convKey },
+    }).catch(() => {});
   }
 
   // Émission d'une notification push in-app EXCLUSIVEMENT pour le destinataire (jamais pour l'expéditeur)

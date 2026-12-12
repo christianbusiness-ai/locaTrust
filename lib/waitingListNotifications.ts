@@ -13,6 +13,7 @@ import {
 } from '@/lib/messagingStore';
 import { supabase } from '@/src/lib/supabase';
 import { broadcastLiveEvent } from '@/lib/supabaseRealtime';
+import { triggerOneSignalPush, PushNotificationCategory } from '@/lib/oneSignalService';
 
 export interface WaitingListCandidateNotification {
   candidateId: string;
@@ -451,6 +452,30 @@ export function pushGlobalNotification(notif: {
               console.warn('Notice persistence notification Supabase:', error.message);
             }
           });
+
+        // Envoi Push OneSignal sécurisé en arrière-plan (idempotent, respecte les préférences utilisateur)
+        const pushCategory: PushNotificationCategory =
+          notif.category === 'candidature'
+            ? 'demande'
+            : (notif.category as PushNotificationCategory);
+        const receiptToken = notif.payload?.receiptToken || notif.payload?.token;
+        const explicitUrl = receiptToken
+          ? `https://locatrust.site/verification/recu/${encodeURIComponent(String(receiptToken))}`
+          : undefined;
+
+        triggerOneSignalPush({
+          idempotencyKey: `notif:${notifId}`,
+          eventType: `NOTIFICATION_${String(pushCategory).toUpperCase()}`,
+          category: pushCategory,
+          recipientUserId: notif.targetUserId,
+          actorUserId: notif.senderUserId,
+          internalNotificationId: notifId,
+          title: notif.title,
+          body: notif.description,
+          targetTab: newNotif.targetTab,
+          targetUrl: explicitUrl,
+          metadata: notif.payload || {},
+        }).catch(() => {});
       } catch {}
     }
   } catch (e) {
