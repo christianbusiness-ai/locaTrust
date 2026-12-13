@@ -214,46 +214,51 @@ export const PushNotificationPreferencesCard: React.FC<PushNotificationPreferenc
 
   return (
     <div className="flex flex-col gap-4 text-xs">
-      {/* Statut de l'appareil courant & bouton Opt-in / Opt-out OneSignal */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/80 via-white to-slate-50 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
+      {/* Carte moderne d'activation des notifications Push LocaTrust */}
+      <div className="relative overflow-hidden p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white shadow-lg border border-slate-800 space-y-4">
+        <div className="pointer-events-none absolute -top-12 -right-12 w-40 h-40 rounded-full bg-blue-500/20 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-amber-500/15 blur-2xl" />
+
+        <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
             <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-md border ${
                 deviceStatus?.optedIn
-                  ? 'bg-emerald-100 text-emerald-700'
+                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
                   : deviceStatus?.permission === 'denied'
-                  ? 'bg-rose-100 text-rose-700'
-                  : 'bg-blue-100 text-blue-700'
+                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                  : 'bg-blue-500/25 border-blue-400/40 text-blue-200'
               }`}
             >
               {deviceStatus?.optedIn ? (
-                <BellRing className="w-5 h-5" />
+                <BellRing className="w-6 h-6" />
               ) : deviceStatus?.permission === 'denied' ? (
-                <BellOff className="w-5 h-5" />
+                <BellOff className="w-6 h-6" />
               ) : (
-                <Smartphone className="w-5 h-5" />
+                <Smartphone className="w-6 h-6" />
               )}
             </div>
-            <div>
+            <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="font-black text-slate-900 text-sm">Notifications Push (Téléphone & Ordinateur)</h4>
+                <h4 className="font-black text-white text-sm sm:text-base tracking-tight">
+                  Alertes Push LocaTrust en temps réel
+                </h4>
                 {deviceStatus?.optedIn ? (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">
-                    Actives sur cet appareil
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 font-extrabold text-[10px]">
+                    Activées sur cet appareil
                   </span>
                 ) : deviceStatus?.permission === 'denied' ? (
-                  <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[10px]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 font-extrabold text-[10px]">
                     Bloquées par le navigateur
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[10px]">
-                    Non activées
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 font-extrabold text-[10px]">
+                    Désactivées par défaut
                   </span>
                 )}
               </div>
-              <p className="text-slate-600 mt-0.5 leading-relaxed">
-                Recevez vos alertes de paiements, contrats, demandes et messages même lorsque LocaTrust est fermé.
+              <p className="text-slate-300 leading-relaxed max-w-xl">
+                Recevez instantanément vos alertes de loyers, quittances, contrats, demandes et messages sur votre téléphone ou ordinateur — désactivable à tout moment ici.
               </p>
             </div>
           </div>
@@ -265,19 +270,19 @@ export const PushNotificationPreferencesCard: React.FC<PushNotificationPreferenc
                   type="button"
                   onClick={handleSendTestPush}
                   disabled={sendingTest}
-                  className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-extrabold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                  className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-extrabold flex items-center gap-1.5 transition-all disabled:opacity-50"
                 >
-                  {sendingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-blue-600" />}
+                  {sendingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-blue-300" />}
                   <span>Tester</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDisableDevicePush}
                   disabled={togglingDevice}
-                  className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                  className="px-3.5 py-2.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white font-extrabold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
                 >
                   {togglingDevice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellOff className="w-3.5 h-3.5" />}
-                  <span>Désactiver ici</span>
+                  <span>Désactiver</span>
                 </button>
               </>
             ) : (
@@ -285,18 +290,18 @@ export const PushNotificationPreferencesCard: React.FC<PushNotificationPreferenc
                 type="button"
                 onClick={handleEnableDevicePush}
                 disabled={togglingDevice || deviceStatus?.supported === false}
-                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm flex items-center gap-2 transition-all disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white font-black shadow-md shadow-blue-900/40 flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
               >
-                {togglingDevice ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bell className="w-4 h-4" />}
-                <span>Activer les notifications Push</span>
+                {togglingDevice ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}
+                <span>Activer les notifications</span>
               </button>
             )}
           </div>
         </div>
 
         {deviceStatus?.permission === 'denied' && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="relative p-3 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-100 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
             <span>
               Votre navigateur bloque actuellement les notifications pour <strong>locatrust.site</strong>. Cliquez sur
               l&apos;icône de cadenas dans la barre d&apos;adresse pour réautoriser les notifications.

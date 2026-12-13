@@ -238,8 +238,8 @@ const LiveSyncManager: React.FC = () => {
   return null;
 };
 
-// Gestionnaire du bouton retour physique / tactile des smartphones (Android, Samsung Galaxy, etc.)
-// Empêche la déconnexion inopinée lors de l'appui sur le bouton 'Retour' du téléphone
+// Gestionnaire du bouton retour physique / tactile des smartphones (Android, Samsung Galaxy, iPhone)
+// Empêche la déconnexion inopinée lors de l'appui sur le bouton 'Retour' du téléphone et revient à l'onglet précédent
 const MobileBackButtonManager: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -254,6 +254,7 @@ const MobileBackButtonManager: React.FC = () => {
 
       const handlePopState = () => {
         if (isLoggingOutInProgress()) return;
+
         // 1. Fermer les modales ouvertes en priorité
         const openModal = document.querySelector('.animate-scaleUp, [role="dialog"], .fixed.inset-0');
         if (openModal) {
@@ -264,13 +265,18 @@ const MobileBackButtonManager: React.FC = () => {
           return;
         }
 
-        // 2. Si l'historique a reculé vers /login ou /, maintenir sur le dashboard
+        // 2. Si l'historique a reculé vers /login, /register ou /, rester dans le dashboard connecté
         const currentPath = window.location.pathname;
         if (currentPath === '/login' || currentPath === '/register' || currentPath === '/') {
           navigate('/dashboard', { replace: true });
+          try {
+            window.history.pushState({ locatrustApp: true }, '', '/dashboard');
+          } catch {}
           return;
         }
 
+        // 3. Sinon, revenir à l'onglet/écran précédent à l'intérieur du dashboard
+        window.dispatchEvent(new CustomEvent('locatrust:mobile_back'));
         try {
           window.history.pushState({ locatrustApp: true }, '', window.location.href);
         } catch {}

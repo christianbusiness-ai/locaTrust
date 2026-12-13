@@ -43,15 +43,17 @@ export const LoginPage: React.FC = () => {
   };
   const from = buildPostLoginTarget();
 
-  // Traitement d'expiration de session & gestion de compte actif
+  // Traitement d'expiration de session & protection contre retour arrière accidentel sur /login
   useEffect(() => {
     if (user && !authLoading) {
       if (isSessionExpired()) {
         clearSecuritySession();
         signOut().catch(() => {});
+      } else if (!searchParams.get('switch')) {
+        navigate(from, { replace: true });
       }
     }
-  }, [user, authLoading, signOut]);
+  }, [user, authLoading, signOut, navigate, from, searchParams]);
 
   // Si l'utilisateur clique sur le lien email de réinitialisation de mot de passe ou validation d'email
   useEffect(() => {

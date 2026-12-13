@@ -32,13 +32,30 @@
     <link rel="dns-prefetch" href="https://fonts.gstatic.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 
-    <!-- OneSignal Web Push Notifications -->
+    <!-- OneSignal Web Push Notifications (Activation uniquement depuis Paramètres > Notifications) -->
+    <style>
+      /* Empêche le popup anglais par défaut de OneSignal de s'afficher à l'arrivée sur le site */
+      #onesignal-slidedown-container,
+      .onesignal-slidedown-container,
+      #onesignal-bell-container,
+      .onesignal-customlink-container {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+    </style>
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
         await OneSignal.init({
           appId: "03bdb701-cf4b-49bd-af86-2e3b782fa9b7",
+          notifyButton: { enable: false },
+          welcomeNotification: { disable: true },
+          promptOptions: {
+            slidedown: { prompts: [] }
+          }
         });
       });
     </script>

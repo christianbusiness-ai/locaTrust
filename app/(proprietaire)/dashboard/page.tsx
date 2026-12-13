@@ -25,7 +25,7 @@ import { ReportsStatsView } from '@/components/dashboard/ReportsStatsView';
 import { AccountingExportView } from '@/components/dashboard/AccountingExportView';
 import { SettingsView } from '@/components/dashboard/SettingsView';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
-import { PushOptInBanner } from '@/components/common/PushOptInBanner';
+import { useMobileTabBackNavigation } from '@/lib/useMobileTabBackNavigation';
 import { ContractListView } from '@/components/contracts/ContractListView';
 import { ContractDetailView } from '@/components/contracts/ContractDetailView';
 import { LocataireSupportView } from '@/components/locataire/LocataireSupportView';
@@ -112,6 +112,14 @@ export default function ProprietaireDashboardPage({
       if (params.get('contract')) return params.get('contract');
     }
     return null;
+  });
+
+  useMobileTabBackNavigation(activeTab, setActiveTab, 'overview', () => {
+    if (selectedContractId) {
+      setSelectedContractId(null);
+      return true;
+    }
+    return false;
   });
 
   // Modal Visibility States
@@ -256,8 +264,6 @@ export default function ProprietaireDashboardPage({
               )}
             </div>
           )}
-
-          <PushOptInBanner />
 
           {/* Bannière d'alerte haute visibilité pour les signalements de maintenance (hors onglet maintenance) */}
           {activeTab !== 'maintenance' && (

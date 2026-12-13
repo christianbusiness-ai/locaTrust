@@ -32,7 +32,7 @@ import { ReportsStatsView } from '@/components/dashboard/ReportsStatsView';
 import { AccountingExportView } from '@/components/dashboard/AccountingExportView';
 import { SettingsView } from '@/components/dashboard/SettingsView';
 import { MaintenanceNotificationBanner } from '@/components/dashboard/MaintenanceNotificationBanner';
-import { PushOptInBanner } from '@/components/common/PushOptInBanner';
+import { useMobileTabBackNavigation } from '@/lib/useMobileTabBackNavigation';
 import { PaymentAccountsView } from '@/components/dashboard/PaymentAccountsView';
 import { DocumentsView } from '@/components/dashboard/DocumentsView';
 import { ReceiptsQuittancesView } from '@/components/dashboard/ReceiptsQuittancesView';
@@ -109,6 +109,14 @@ export default function AgencyDashboardPage({
     return 'overview';
   });
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+
+  useMobileTabBackNavigation(activeTab, setActiveTab, 'overview', () => {
+    if (selectedContractId) {
+      setSelectedContractId(null);
+      return true;
+    }
+    return false;
+  });
 
   // Modals
   const [isAddPropertyOpen, setIsAddPropertyOpen] = useState(false);
@@ -238,8 +246,6 @@ export default function AgencyDashboardPage({
               }}
             />
           )}
-
-          <PushOptInBanner />
 
           {/* TAB 1: Dashboard Overview (Identique au Propriétaire pour fonctionnement 100% unifié) */}
           {activeTab === 'overview' && !selectedContractId && (

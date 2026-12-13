@@ -859,6 +859,55 @@ export const ProprietaireDashboardView: React.FC<ProprietaireDashboardViewProps>
         );
       })()}
 
+      {/* ALERTE SOMME TOTALE IMPAYÉE EN CAS DE RETARD DE PAIEMENT */}
+      {!showSkeleton && rentMetrics.late > 0 && (
+        <div
+          onClick={() => onNavigateTab('payments')}
+          className="bg-gradient-to-r from-rose-50 via-red-50/70 to-amber-50/40 p-4 rounded-2xl border-2 border-rose-200 shadow-sm hover:border-rose-400 hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black text-rose-950 uppercase tracking-wide">
+                  Retard de paiement détecté
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                  Impayé
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 flex-wrap mt-0.5">
+                <span className="text-xs font-bold text-rose-800">Somme totale impayée :</span>
+                <span className="text-lg sm:text-xl font-black text-rose-700 tracking-tight">
+                  {formatFCFA(rentMetrics.late)}
+                </span>
+              </div>
+              {!isDemo && (portfolioMetrics.totalLateContractsCount > 0 || portfolioMetrics.totalLateMonthsCount > 0) && (
+                <span className="text-[11px] font-semibold text-rose-700/90 mt-0.5">
+                  {portfolioMetrics.totalLateContractsCount} locataire{portfolioMetrics.totalLateContractsCount > 1 ? 's' : ''} en retard
+                  {portfolioMetrics.totalLateMonthsCount > 0
+                    ? ` • ${portfolioMetrics.totalLateMonthsCount} échéance${portfolioMetrics.totalLateMonthsCount > 1 ? 's' : ''} impayée${portfolioMetrics.totalLateMonthsCount > 1 ? 's' : ''}`
+                    : ''}
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigateTab('payments');
+            }}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition-all shrink-0 active:scale-95 flex items-center justify-center gap-1.5"
+          >
+            <span>Voir les impayés</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 2. GRILLE DE CARTES KPI SIMPLIFIÉES, COMPACTES, DENSES ET CLIQUABLES (Points 1 à 7, 22) */}
       {showSkeleton ? (
         <KpiGridSkeleton count={6} />
@@ -959,8 +1008,16 @@ export const ProprietaireDashboardView: React.FC<ProprietaireDashboardViewProps>
                 <span className="text-indigo-900 font-bold">Montant en avance (avance loyer) :</span>
                 <strong className="text-indigo-700 font-black">{formatFCFA(rentMetrics.advance)}</strong>
               </div>
-              <div className="flex items-center justify-between bg-rose-50 px-2.5 py-1 rounded-md">
-                <span className="text-rose-900 font-bold">Montant restant (retard) :</span>
+              <div
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-md ${
+                  rentMetrics.late > 0
+                    ? 'bg-rose-100/90 border border-rose-300'
+                    : 'bg-rose-50'
+                }`}
+              >
+                <span className="text-rose-900 font-bold">
+                  {rentMetrics.late > 0 ? 'Somme totale impayée (retard) :' : 'Montant restant (retard) :'}
+                </span>
                 <strong className="text-rose-700 font-black">{formatFCFA(rentMetrics.late)}</strong>
               </div>
             </div>
