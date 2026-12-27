@@ -34,7 +34,8 @@ import {
   PenTool
 } from 'lucide-react';
 import { formatFCFA } from '@/lib/utils';
-import { getAvailableProperties } from '@/src/lib/db';
+import { getAvailableProperties, getContracts, getRentPayments } from '@/src/lib/db';
+import { computePortfolioRentMetrics } from '@/lib/payments/rentScheduleEngine';
 import { Property } from '@/types/database.types';
 import { triggerCelebration } from '@/lib/celebration';
 import { pushGlobalNotification } from '@/lib/waitingListNotifications';
@@ -72,6 +73,10 @@ export const LocataireFeedView: React.FC<LocataireFeedViewProps> = ({
 
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [tenantLateInfo, setTenantLateInfo] = useState<{ lateAmount: number; lateMonthsCount: number }>({
+    lateAmount: 0,
+    lateMonthsCount: 0
+  });
 
   // Gallery Modal State
   const [galleryModal, setGalleryModal] = useState<{
@@ -95,6 +100,45 @@ export const LocataireFeedView: React.FC<LocataireFeedViewProps> = ({
   // Modals state
   const { user, profile } = useAuth();
   const navigate = useNavigate();
+
+  // Calcul réel des retards de loyer du locataire depuis Supabase
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) {
+      setTenantLateInfo({ lateAmount: 0, lateMonthsCount: 0 });
+      return;
+    }
+
+    let active = true;
+    const loadTenantLateMetrics = async () => {
+      try {
+        const [contractsRes, paymentsRes] = await Promise.all([
+          getContracts(uid, 'locataire'),
+          getRentPayments(uid, 'locataire')
+        ]);
+        if (!active) return;
+        const contracts = Array.isArray(contractsRes?.data) ? contractsRes.data : [];
+        const payments = Array.isArray(paymentsRes?.data) ? paymentsRes.data : [];
+        const metrics = computePortfolioRentMetrics(contracts, payments, []);
+        setTenantLateInfo({
+          lateAmount: Number(metrics.totalLateRent || 0),
+          lateMonthsCount: Number(metrics.totalLateMonthsCount || 0)
+        });
+      } catch {
+        // Non bloquant
+      }
+    };
+
+    loadTenantLateMetrics();
+    const onRefresh = () => loadTenantLateMetrics();
+    window.addEventListener('locatrust:payments-updated', onRefresh);
+    window.addEventListener('locatrust:contracts-updated', onRefresh);
+    return () => {
+      active = false;
+      window.removeEventListener('locatrust:payments-updated', onRefresh);
+      window.removeEventListener('locatrust:contracts-updated', onRefresh);
+    };
+  }, [user?.id]);
   const isVerified = profile?.verification_status === 'verifie';
   const [showKycBlockModal, setShowKycBlockModal] = useState<boolean>(false);
   const [kycBlockAction, setKycBlockAction] = useState<string>('candidater pour un logement');
@@ -1664,7 +1708,53 @@ export const LocataireFeedView: React.FC<LocataireFeedViewProps> = ({
       {/* CENTER COLUMN: MAIN FEED (Fidèle à l'image du locataire) */}
       {/* ======================================================== */}
       <div className="flex-1 flex flex-col gap-6 min-w-0">
-        
+
+        {/* ALERTE RETARD DE PAIEMENT — DESTINÉE UNIQUEMENT AU LOCATAIRE */}
+        {tenantLateInfo.lateAmount > 0 && (
+          <div
+            onClick={() => onNavigateTab?.('payments')}
+            className="bg-gradient-to-r from-rose-50 via-red-50/70 to-amber-50/40 p-4 rounded-2xl border-2 border-rose-200 shadow-sm hover:border-rose-400 hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-black text-rose-950 uppercase tracking-wide">
+                    Retard de paiement détecté
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                    Impayé
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-2 flex-wrap mt-0.5">
+                  <span className="text-xs font-bold text-rose-800">Somme totale impayée :</span>
+                  <span className="text-lg sm:text-xl font-black text-rose-700 tracking-tight">
+                    {formatFCFA(tenantLateInfo.lateAmount)}
+                  </span>
+                </div>
+                {tenantLateInfo.lateMonthsCount > 0 && (
+                  <span className="text-[11px] font-semibold text-rose-700/90 mt-0.5">
+                    {tenantLateInfo.lateMonthsCount} échéance{tenantLateInfo.lateMonthsCount > 1 ? 's' : ''} impayée{tenantLateInfo.lateMonthsCount > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onNavigateTab?.('payments');
+              }}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition-all shrink-0 active:scale-95 flex items-center justify-center gap-1.5"
+            >
+              <span>Régulariser mon loyer</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* BARRE DE RECHERCHE & FILTRES INTÉGRÉS POUR LE LOCATAIRE */}
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 flex flex-col gap-3.5">
           <div className="relative w-full flex items-center gap-2">
