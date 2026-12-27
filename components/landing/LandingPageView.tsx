@@ -35,6 +35,7 @@ import {
   PublicCatalogProperty
 } from '@/src/lib/db';
 import { useAuth } from '@/src/context/AuthContext';
+import { supabase } from '@/src/lib/supabase';
 import { PublicPropertyDetailModal } from '@/components/landing/PublicPropertyDetailModal';
 
 interface LandingPageViewProps {
@@ -111,22 +112,24 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   const [selectedProperty, setSelectedProperty] = useState<PublicCatalogProperty | null>(null);
 
   const loadCatalog = useCallback(
-    async (filtersToUse: PublicCatalogFilters, targetPage: number, append: boolean) => {
-      if (append) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
+    async (filtersToUse: PublicCatalogFilters, targetPage: number, append: boolean, silent = false) => {
+      if (!silent) {
+        if (append) {
+          setLoadingMore(true);
+        } else {
+          setLoading(true);
+        }
       }
       setErrorMsg(null);
 
       const res = await getPublicCatalogProperties(filtersToUse, targetPage, PAGE_SIZE);
 
       if (res.error) {
-        setErrorMsg("Impossible de charger les annonces pour le moment. Veuillez réessayer.");
-        if (!append) {
-          setProperties([]);
-          setTotalCount(0);
-          setHasMore(false);
+        if (!silent) {
+          setErrorMsg("Impossible de charger les annonces pour le moment. Veuillez réessayer.");
+          if (!append) {
+            setProperties((prev) => (prev.length > 0 ? prev : []));
+          }
         }
       } else {
         setProperties((prev) => (append ? [...prev, ...res.data] : res.data));
@@ -135,8 +138,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         setPage(targetPage);
       }
 
-      setLoading(false);
-      setLoadingMore(false);
+      if (!silent) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     },
     []
   );
@@ -144,6 +149,45 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   // Chargement initial dès l'arrivée sur la page d'accueil
   useEffect(() => {
     loadCatalog(appliedFilters, 1, false);
+  }, [appliedFilters, loadCatalog]);
+
+  // Synchronisation automatique en temps réel dès qu'un logement est publié, modifié ou loué (sans recharger la page)
+  useEffect(() => {
+    let refreshTimer: number | null = null;
+    const scheduleSilentRefresh = () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        loadCatalog(appliedFilters, 1, false, true);
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel('public_catalog_properties_live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'properties' },
+        () => {
+          scheduleSilentRefresh();
+        }
+      )
+      .subscribe();
+
+    const handleLocalUpdate = () => scheduleSilentRefresh();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleSilentRefresh();
+      }
+    };
+
+    window.addEventListener('locatrust:properties-updated', handleLocalUpdate);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      window.removeEventListener('locatrust:properties-updated', handleLocalUpdate);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      supabase.removeChannel(channel);
+    };
   }, [appliedFilters, loadCatalog]);
 
   const scrollToSection = (id: string) => {

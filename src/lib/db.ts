@@ -165,6 +165,9 @@ function sanitizePublicPropertyRow(p: any): PublicCatalogProperty | null {
   const cautionVal = Number(p.caution ?? p.deposit_amount ?? (rentVal > 0 ? rentVal * 2 : 0));
   const chargesVal = Number(p.charges ?? p.charges_amount ?? 0);
 
+  const isVideoUrl = (url: string) =>
+    /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url) || url.startsWith('data:video/') || url.includes('/videos/');
+
   const rawPhotos = Array.isArray(p.photos)
     ? p.photos
     : Array.isArray(p.images)
@@ -172,14 +175,21 @@ function sanitizePublicPropertyRow(p: any): PublicCatalogProperty | null {
     : typeof p.photo === 'string' && p.photo
     ? [p.photo]
     : [];
-  const cleanPhotos = rawPhotos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+  const allMediaUrls = rawPhotos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+  const cleanPhotos = allMediaUrls.filter((u: string) => !isVideoUrl(u));
 
   const rawVideos = Array.isArray(p.videos)
     ? p.videos
     : typeof p.video_url === 'string' && p.video_url
     ? [p.video_url]
     : [];
-  const cleanVideos = rawVideos.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+  const videosFromPhotos = allMediaUrls.filter((u: string) => isVideoUrl(u));
+  const cleanVideos = Array.from(
+    new Set([
+      ...rawVideos.filter((u: any) => typeof u === 'string' && u.trim().length > 0),
+      ...videosFromPhotos
+    ])
+  );
 
   return {
     id: idStr,
@@ -214,13 +224,15 @@ export async function getPublicCatalogProperties(
   page: number = 1,
   pageSize: number = 12
 ): Promise<{ data: PublicCatalogProperty[]; totalCount: number; hasMore: boolean; error: string | null }> {
-  try {
+  const safePage = Math.max(1, page);
+  const safePageSize = Math.min(Math.max(1, pageSize), 48);
+  const from = (safePage - 1) * safePageSize;
+  const to = from + safePageSize - 1;
+
+  const runDirectQuery = async () => {
     let query = supabase
       .from('properties')
-      .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, videos, deleted_at, created_at',
-        { count: 'exact' }
-      )
+      .select('*', { count: 'exact' })
       .eq('status', 'disponible')
       .is('deleted_at', null);
 
@@ -264,32 +276,112 @@ export async function getPublicCatalogProperties(
       query = query.order('created_at', { ascending: false });
     }
 
-    const safePage = Math.max(1, page);
-    const safePageSize = Math.min(Math.max(1, pageSize), 48);
-    const from = (safePage - 1) * safePageSize;
-    const to = from + safePageSize - 1;
+    return query.range(from, to);
+  };
 
-    const { data, count, error } = await query.range(from, to);
+  const runFallbackQuery = async () => {
+    const { data, error } = await supabase
+      .from('properties')
+      .select('*')
+      .eq('status', 'disponible')
+      .order('created_at', { ascending: false })
+      .limit(200);
 
-    if (error) {
-      console.warn('Erreur lecture catalogue public:', error.message);
-      return { data: [], totalCount: 0, hasMore: false, error: error.message };
-    }
+    if (error) return { data: [] as PublicCatalogProperty[], totalCount: 0, hasMore: false, error: error.message };
 
-    const sanitized = (data || [])
+    let list = (data || [])
       .map(sanitizePublicPropertyRow)
       .filter((item): item is PublicCatalogProperty => item !== null);
 
-    const total = typeof count === 'number' ? count : sanitized.length;
+    if (filters.country && filters.country.trim() && filters.country !== 'tous') {
+      const c = filters.country.trim().toLowerCase();
+      list = list.filter((item) => item.country.toLowerCase().includes(c));
+    }
+    if (filters.city && filters.city.trim() && filters.city !== 'tous') {
+      const c = filters.city.trim().toLowerCase();
+      list = list.filter((item) => item.city.toLowerCase().includes(c));
+    }
+    if (filters.commune && filters.commune.trim() && filters.commune !== 'tous') {
+      const c = filters.commune.trim().toLowerCase();
+      list = list.filter((item) => item.commune.toLowerCase().includes(c));
+    }
+    if (filters.quartier && filters.quartier.trim()) {
+      const q = filters.quartier.trim().toLowerCase();
+      list = list.filter((item) => item.quartier.toLowerCase().includes(q));
+    }
+    if (filters.type && filters.type.trim() && filters.type !== 'tous') {
+      const t = filters.type.trim().toLowerCase();
+      list = list.filter((item) => item.type.toLowerCase() === t);
+    }
+    if (typeof filters.minPrice === 'number' && !isNaN(filters.minPrice) && filters.minPrice > 0) {
+      list = list.filter((item) => item.rent >= filters.minPrice!);
+    }
+    if (typeof filters.maxPrice === 'number' && !isNaN(filters.maxPrice) && filters.maxPrice > 0) {
+      list = list.filter((item) => item.rent <= filters.maxPrice!);
+    }
+    if (filters.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      list = list.filter((item) =>
+        [item.title, item.description, item.city, item.commune, item.quartier, item.type]
+          .join(' ')
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+    if (filters.onlyRecent) {
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      list = list.filter((item) => new Date(item.created_at).getTime() >= cutoff);
+    }
+
+    if (filters.sortBy === 'price_asc') {
+      list.sort((a, b) => a.rent - b.rent);
+    } else if (filters.sortBy === 'price_desc') {
+      list.sort((a, b) => b.rent - a.rent);
+    }
+
+    const total = list.length;
+    const sliced = list.slice(from, to + 1);
     return {
-      data: sanitized,
+      data: sliced,
       totalCount: total,
-      hasMore: from + sanitized.length < total,
+      hasMore: from + sliced.length < total,
       error: null
     };
-  } catch (err: any) {
-    return { data: [], totalCount: 0, hasMore: false, error: err?.message || 'Erreur réseau.' };
+  };
+
+  let lastError: string | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, count, error } = await runDirectQuery();
+      if (!error) {
+        const sanitized = (data || [])
+          .map(sanitizePublicPropertyRow)
+          .filter((item): item is PublicCatalogProperty => item !== null);
+        const total = typeof count === 'number' ? count : sanitized.length;
+        return {
+          data: sanitized,
+          totalCount: total,
+          hasMore: from + sanitized.length < total,
+          error: null
+        };
+      }
+
+      lastError = error.message;
+      // Si une colonne optionnelle (ex: deleted_at, country) pose souci, basculer immédiatement sur la requête de secours
+      const fb = await runFallbackQuery();
+      if (!fb.error) return fb;
+      lastError = fb.error;
+    } catch (err: any) {
+      lastError = err?.message || 'Erreur réseau.';
+    }
+
+    if (attempt === 0) {
+      await new Promise((r) => setTimeout(r, 600));
+    }
   }
+
+  console.warn('Erreur lecture catalogue public:', lastError);
+  return { data: [], totalCount: 0, hasMore: false, error: lastError };
 }
 
 export async function getPublicPropertyById(
@@ -299,12 +391,9 @@ export async function getPublicPropertyById(
   try {
     const { data, error } = await supabase
       .from('properties')
-      .select(
-        'id, owner_id, agency_id, type, title, description, country, city, commune, quartier, surface, rooms, bedrooms, bathrooms, rent, caution, charges, furnished, equipments, usage_destination, authorized_activity, status, photos, videos, deleted_at, created_at'
-      )
+      .select('*')
       .eq('id', propertyId)
       .eq('status', 'disponible')
-      .is('deleted_at', null)
       .maybeSingle();
 
     if (error) {
