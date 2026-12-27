@@ -401,17 +401,31 @@ export const AddPropertyModal: React.FC<{ isOpen: boolean; onClose: () => void }
         mandant_name: finalMandantName
       };
 
-      // 1. Sauvegarde dans Supabase
+      // 1. Sauvegarde obligatoire dans Supabase (Server is Source of Truth)
       let dbData = null;
+      let dbErrorMsg: string | null = null;
       try {
         const dbPromise = createProperty(newPropPayload);
         const timeoutPromise = new Promise<{ data: null; error: any }>((resolve) =>
-          setTimeout(() => resolve({ data: null, error: new Error('Timeout Supabase') }), 7000)
+          setTimeout(() => resolve({ data: null, error: new Error('Délai dépassé lors de la connexion au serveur Supabase.') }), 15000)
         );
         const res = await Promise.race([dbPromise, timeoutPromise]);
-        if (res.data) dbData = res.data;
-      } catch (dbErr) {
+        if (res.data) {
+          dbData = res.data;
+        } else if (res.error) {
+          dbErrorMsg = res.error?.message || String(res.error);
+        }
+      } catch (dbErr: any) {
+        dbErrorMsg = dbErr?.message || 'Erreur lors de la publication sur Supabase.';
         console.warn('Notice Supabase createProperty:', dbErr);
+      }
+
+      if (!dbData) {
+        setErrorMsg(
+          `Impossible d'enregistrer ce logement sur le serveur (${dbErrorMsg || 'erreur de connexion'}). Veuillez réessayer.`
+        );
+        setIsSubmitting(false);
+        return;
       }
 
       // 2. Synchronisation locale immédiate sans doublon

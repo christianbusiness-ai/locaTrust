@@ -1255,12 +1255,17 @@ export const LocataireFeedView: React.FC<LocataireFeedViewProps> = ({
       caution: Number(p.caution || (p as any).caution_amount || (Number(p.rent || 0) * 2)),
       location: `${p.commune ? p.commune + ', ' : ''}${p.city || 'Abidjan'}`,
       amenities: dynamicAmenities,
-      videos: Array.isArray(p.videos) ? p.videos.filter(Boolean) : ((p as any).video_url ? [(p as any).video_url] : []),
+      videos: Array.from(
+        new Set([
+          ...(Array.isArray(p.videos) ? p.videos.filter(Boolean) : ((p as any).video_url ? [(p as any).video_url] : [])),
+          ...photos.filter((u: string) => /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(u) || u.startsWith('data:video/') || u.includes('/videos/'))
+        ])
+      ),
       images: {
-        all: photos,
-        main: photos[0] || '',
-        thumb1: photos[1] || '',
-        thumb2: photos[2] || '',
+        all: photos.filter((u: string) => !(/\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(u) || u.startsWith('data:video/') || u.includes('/videos/'))),
+        main: photos.find((u: string) => !(/\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(u) || u.startsWith('data:video/') || u.includes('/videos/'))) || '',
+        thumb1: photos.filter((u: string) => !(/\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(u) || u.startsWith('data:video/') || u.includes('/videos/')))[1] || '',
+        thumb2: photos.filter((u: string) => !(/\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(u) || u.startsWith('data:video/') || u.includes('/videos/')))[2] || '',
         extraCount: photos.length > 3 ? `+${photos.length - 3}` : ''
       }
     };

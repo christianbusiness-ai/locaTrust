@@ -327,6 +327,13 @@ export async function createProperty(property: any) {
     const hasBedrooms = property.bedrooms !== undefined && property.bedrooms !== null && property.bedrooms !== '';
     const hasBathrooms = property.bathrooms !== undefined && property.bathrooms !== null && property.bathrooms !== '';
 
+    const rawPhotos = Array.isArray(property.photos) ? property.photos.filter(Boolean) : [];
+    const rawVideos = Array.isArray(property.videos)
+      ? property.videos.filter(Boolean)
+      : property.video_url
+      ? [property.video_url]
+      : [];
+
     const payload: any = {
       owner_id: ownerId,
       agency_id: property.agency_id || (property.is_agency ? ownerId : null),
@@ -345,8 +352,8 @@ export async function createProperty(property: any) {
       bedrooms: hasBedrooms ? Number(property.bedrooms) : null,
       bathrooms: hasBathrooms ? Number(property.bathrooms) : null,
       status: property.status || 'disponible',
-      photos: Array.isArray(property.photos) ? property.photos : [],
-      videos: Array.isArray(property.videos) ? property.videos : (property.video_url ? [property.video_url] : []),
+      photos: rawPhotos,
+      videos: rawVideos,
       mandant_id: property.mandant_id || null,
       mandant_name: property.mandant_name || null,
       usage_destination: property.usage_destination || 'habitation',
@@ -355,11 +362,58 @@ export async function createProperty(property: any) {
       owner_phone: property.owner_phone || null
     };
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('properties')
       .insert([payload])
       .select()
       .single();
+
+    // Si une colonne optionnelle (ex: videos) n'existe pas encore dans Supabase,
+    // fusionner les vidéos dans photos et réessayer proprement sans échouer silencieusement.
+    if (error && (String(error.code) === '42703' || String(error.code) === 'PGRST204' || /column|schema cache/i.test(String(error.message || '')))) {
+      const mergedMedia = Array.from(new Set([...rawPhotos, ...rawVideos]));
+      const fallbackPayload: any = {
+        ...payload,
+        photos: mergedMedia
+      };
+      delete fallbackPayload.videos;
+
+      const retry1 = await supabase
+        .from('properties')
+        .insert([fallbackPayload])
+        .select()
+        .single();
+      data = retry1.data;
+      error = retry1.error;
+
+      // Second secours minimal si d'autres colonnes optionnelles manquent
+      if (error && (String(error.code) === '42703' || String(error.code) === 'PGRST204' || /column|schema cache/i.test(String(error.message || '')))) {
+        const minimalPayload: any = {
+          owner_id: ownerId,
+          type: payload.type,
+          title: payload.title,
+          description: payload.description,
+          city: payload.city,
+          commune: payload.commune,
+          quartier: payload.quartier,
+          surface: payload.surface,
+          rent: payload.rent,
+          caution: payload.caution,
+          rooms: payload.rooms,
+          bedrooms: payload.bedrooms,
+          bathrooms: payload.bathrooms,
+          status: payload.status,
+          photos: mergedMedia
+        };
+        const retry2 = await supabase
+          .from('properties')
+          .insert([minimalPayload])
+          .select()
+          .single();
+        data = retry2.data;
+        error = retry2.error;
+      }
+    }
 
     return { data, error };
   } catch (err: any) {
