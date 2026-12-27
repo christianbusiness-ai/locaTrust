@@ -757,6 +757,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {properties.map((prop) => {
                 const mainPhoto = prop.photos?.[0] || null;
+                const mainVideo = prop.videos?.[0] || null;
                 const localArea = [prop.commune, prop.quartier].filter(Boolean).join(' • ');
                 const cityCountry = [prop.city, prop.country].filter(Boolean).join(', ');
 
@@ -765,7 +766,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                     key={prop.id}
                     className="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col group"
                   >
-                    {/* Photo principale */}
+                    {/* Photo principale (ou aperçu vidéo si le bien n'a qu'une vidéo) */}
                     <div
                       onClick={() => setSelectedProperty(prop)}
                       className="relative h-56 sm:h-60 overflow-hidden bg-slate-100 cursor-pointer"
@@ -776,6 +777,14 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           alt={prop.title}
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : mainVideo ? (
+                        <video
+                          src={mainVideo}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover bg-slate-900"
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400 gap-1.5">

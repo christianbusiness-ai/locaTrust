@@ -233,7 +233,7 @@ export async function getPublicCatalogProperties(
     let query = supabase
       .from('properties')
       .select('*', { count: 'exact' })
-      .eq('status', 'disponible')
+      .ilike('status', 'disponible')
       .is('deleted_at', null);
 
     if (filters.country && filters.country.trim() && filters.country !== 'tous') {
@@ -283,7 +283,7 @@ export async function getPublicCatalogProperties(
     const { data, error } = await supabase
       .from('properties')
       .select('*')
-      .eq('status', 'disponible')
+      .ilike('status', 'disponible')
       .order('created_at', { ascending: false })
       .limit(200);
 

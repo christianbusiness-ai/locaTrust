@@ -122,45 +122,47 @@ export const PublicPropertyDetailModal: React.FC<PublicPropertyDetailModalProps>
 
       {/* Contenu scrollable */}
       <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-6">
-        {/* Galerie photos */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-100 aspect-[16/9] sm:aspect-[21/10]">
-          {activePhoto ? (
-            <img
-              src={activePhoto}
-              alt={property.title}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2 bg-gradient-to-br from-slate-100 to-slate-200">
-              <Home className="w-12 h-12 text-slate-300" />
-              <span className="text-xs font-semibold">Aucune photo publiée pour cette annonce</span>
-            </div>
-          )}
-
-          {photos.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setPhotoIndex((prev) => (prev === 0 ? photos.length - 1 : prev - 1))}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
-                aria-label="Photo précédente"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoIndex((prev) => (prev === photos.length - 1 ? 0 : prev + 1))}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
-                aria-label="Photo suivante"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-              <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[11px] font-bold">
-                {photoIndex + 1} / {photos.length}
+        {/* Galerie photos (affichée s'il y a des photos, ou si aucune vidéo n'est présente) */}
+        {(photos.length > 0 || videos.length === 0) && (
+          <div className="relative rounded-2xl overflow-hidden bg-slate-100 aspect-[16/9] sm:aspect-[21/10]">
+            {activePhoto ? (
+              <img
+                src={activePhoto}
+                alt={property.title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2 bg-gradient-to-br from-slate-100 to-slate-200">
+                <Home className="w-12 h-12 text-slate-300" />
+                <span className="text-xs font-semibold">Aucune photo publiée pour cette annonce</span>
               </div>
-            </>
-          )}
-        </div>
+            )}
+
+            {photos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPhotoIndex((prev) => (prev === 0 ? photos.length - 1 : prev - 1))}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
+                  aria-label="Photo précédente"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhotoIndex((prev) => (prev === photos.length - 1 ? 0 : prev + 1))}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
+                  aria-label="Photo suivante"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[11px] font-bold">
+                  {photoIndex + 1} / {photos.length}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Miniatures si plusieurs photos */}
         {photos.length > 1 && (
