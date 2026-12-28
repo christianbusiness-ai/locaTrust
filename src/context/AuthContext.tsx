@@ -228,11 +228,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Nettoyage immédiat si des jetons sont présents
     cleanAuthUrlTokens();
 
-    // 1. Initialisation sécurisée vérifiée auprès du serveur Supabase
-    supabase.auth.getUser().then(async ({ data: { user: verifiedUser }, error }) => {
+    // 1. Initialisation ultra-rapide : lecture locale de session (0ms) puis vérification serveur + profil EN PARALLÈLE
+    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
       if (!mounted) return;
       cleanAuthUrlTokens();
-      if (error || !verifiedUser || isSessionExpired()) {
+
+      if (!initialSession?.user || isSessionExpired()) {
         if (isSessionExpired()) {
           clearSecuritySession();
           await supabase.auth.signOut().catch(() => {});
@@ -245,13 +246,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       recordUserActivity();
-      ensureSessionScopedToUser(verifiedUser.id);
-      const { data: { session: initialSession } } = await supabase.auth.getSession();
+      ensureSessionScopedToUser(initialSession.user.id);
       setSession(initialSession);
+      setUser(initialSession.user);
+
+      // Paralléliser la vérification JWT serveur (getUser) et le chargement du profil (divise par 2 le temps de rechargement)
+      const [userCheckRes, fetchedProfile] = await Promise.all([
+        supabase.auth.getUser().catch(() => ({ data: { user: initialSession.user }, error: null })),
+        fetchProfile(initialSession.user.id),
+      ]);
+
+      if (!mounted) return;
+
+      const verifiedUser = userCheckRes?.data?.user;
+      if (userCheckRes?.error || !verifiedUser) {
+        clearSecuritySession();
+        await supabase.auth.signOut().catch(() => {});
+        setUser(null);
+        setSession(null);
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
+
       setUser(verifiedUser);
       cleanAuthUrlTokens();
 
-      let p = await fetchProfile(verifiedUser.id);
+      let p = fetchedProfile;
       if (!p) {
         const meta = verifiedUser.user_metadata || {};
         const fullName = meta.full_name || meta.name || verifiedUser.email?.split('@')[0] || 'Utilisateur';
@@ -276,10 +297,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (mounted) {
         setProfile(p);
         setLoading(false);
-        subscribeToLiveSync(verifiedUser.id);
-        startLiveBackgroundSync(verifiedUser.id, p?.account_type);
-        startBackgroundQuotaWorker(verifiedUser.id, p?.account_type);
-        syncUserData(verifiedUser.id, p?.account_type).catch(console.warn);
+        // Différer les synchronisations d'arrière-plan de 400ms pour laisser la priorité réseau à l'écran affiché
+        window.setTimeout(() => {
+          if (!mounted || isLoggingOutInProgress()) return;
+          subscribeToLiveSync(verifiedUser.id);
+          startLiveBackgroundSync(verifiedUser.id, p?.account_type);
+          startBackgroundQuotaWorker(verifiedUser.id, p?.account_type);
+          syncUserData(verifiedUser.id, p?.account_type).catch(console.warn);
+        }, 400);
       }
     }).catch(() => {
       if (mounted) setLoading(false);

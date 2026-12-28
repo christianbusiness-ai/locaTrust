@@ -93,6 +93,9 @@ function runWithOneSignal<T = void>(fn: (OneSignal: any) => Promise<T> | T, time
     }, timeoutMs);
 
     try {
+      if (typeof (window as any).__locatrustLoadOneSignal === 'function') {
+        (window as any).__locatrustLoadOneSignal();
+      }
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       window.OneSignalDeferred.push(async (OneSignal: any) => {
         try {

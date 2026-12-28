@@ -9,7 +9,6 @@ import {
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { ProtectedRoute } from '@/src/components/auth/ProtectedRoute';
-import { LandingPageView } from '@/components/landing/LandingPageView';
 import { UserRole } from '@/types/database.types';
 
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
@@ -75,6 +74,8 @@ const RegisterModal = lazyWithRetry(() => import('@/components/auth/RegisterModa
 const LoginModal = lazyWithRetry(() => import('@/components/auth/LoginModal').then(m => ({ default: m.LoginModal })), 'loginModal');
 const PlatformGuideModule = lazyWithRetry(() => import('@/components/landing/PlatformGuideModule').then(m => ({ default: m.PlatformGuideModule })), 'platformGuide');
 const PublicPropertyPage = lazyWithRetry(() => import('@/components/landing/PublicPropertyPage').then(m => ({ default: m.PublicPropertyPage })), 'publicProperty');
+const LandingPageView = lazyWithRetry(() => import('@/components/landing/LandingPageView').then(m => ({ default: m.LandingPageView })), 'landingPage');
+const GlobalCallModal = lazyWithRetry(() => import('@/components/common/GlobalCallModal').then(m => ({ default: m.GlobalCallModal })), 'globalCallModal');
 
 import { TopProgressBar } from '@/components/common/TopProgressBar';
 import { DashboardPageSkeleton } from '@/components/common/SkeletonLoader';
@@ -292,7 +293,16 @@ const MobileBackButtonManager: React.FC = () => {
   return null;
 };
 
-import { GlobalCallModal } from '@/components/common/GlobalCallModal';
+// Ne charge le module WebRTC d'appel vidéo/audio que pour les utilisateurs connectés
+const AuthenticatedCallLayer: React.FC = () => {
+  const { user } = useAuth();
+  if (!user?.id) return null;
+  return (
+    <Suspense fallback={null}>
+      <GlobalCallModal />
+    </Suspense>
+  );
+};
 
 export default function App() {
   return (
@@ -302,7 +312,7 @@ export default function App() {
         <AuthProvider>
           <LiveSyncManager />
           <MobileBackButtonManager />
-          <GlobalCallModal />
+          <AuthenticatedCallLayer />
           <Suspense fallback={<DashboardPageSkeleton />}>
             <Routes>
               {/* Routes Publiques d'Authentification */}
